@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 export type ClubId = "d21" | "t21"
 
@@ -24,6 +24,7 @@ type Props = {
   session?: { user?: { role?: string } } | null
   t21Url?: string
   basePath?: string
+  actions?: ReactNode
 }
 
 function hrefFor(id: ClubId, dndClubUrl: string): string {
@@ -134,7 +135,7 @@ export function ClubHeader({ club, rightContent }: ClubHeaderProps) {
 
 // --- ClubNav (top bar) ---
 
-export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, basePath }: Props) {
+export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, basePath, actions }: Props) {
   const [t21Open, setT21Open] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -198,37 +199,51 @@ export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, basePa
           )}
         </div>
 
-        {/* Mobile: button + dropdown menu */}
-        <div className="flex md:hidden items-center w-full relative">
-          <button
-            onClick={() => setMobileOpen((o) => !o)}
-            className="flex items-center gap-2 w-full bg-slate-900 border border-slate-700 text-white text-sm font-semibold rounded-lg px-3 py-1.5 outline-none"
-          >
-            {activeClub?.icon && (
-              <img src={iconSrc(activeClub)} alt="" className={activeClub.iconClass ?? ""} style={{ width: activeClub.iconSize ?? 20, height: activeClub.iconSize ?? 20 }} />
-            )}
-            <span className="flex-1 text-left">{activeClub?.label ?? "Club"}</span>
-            <svg className={`w-4 h-4 transition-transform ${mobileOpen ? "rotate-180" : ""}`} viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
-            </svg>
-          </button>
+        {actions && (
+          <div className="ml-auto hidden md:flex items-center gap-3">
+            {actions}
+          </div>
+        )}
 
-          {mobileOpen && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setMobileOpen(false)} />
-              <div className="absolute top-full left-0 right-0 mt-1 bg-slate-900 border border-slate-700 rounded-lg shadow-xl z-50 max-h-80 overflow-y-auto">
-                {clubs.map((club) => renderClub(club, true))}
-                {t21Url && (
-                  <button
-                    onClick={() => { setT21Open(true); setMobileOpen(false) }}
-                    className="flex items-center gap-2 w-full px-3 py-2.5 text-sm font-semibold text-indigo-400 hover:bg-slate-800 transition bg-transparent border-none cursor-pointer text-left"
-                  >
-                    <span className="w-4 h-4 rounded flex items-center justify-center bg-indigo-600 text-white text-[8px] font-bold shrink-0">#</span>
-                    <span className="text-xs">t21 Club</span>
-                  </button>
-                )}
-              </div>
-            </>
+        {/* Mobile: button + dropdown menu */}
+        <div className="flex md:hidden items-center gap-2 w-full">
+          <div className="relative flex-1 min-w-0">
+            <button
+              onClick={() => setMobileOpen((o) => !o)}
+              className="flex items-center gap-2 w-full bg-slate-900 border border-slate-700 text-white text-sm font-semibold rounded-lg px-3 py-1.5 outline-none"
+            >
+              {activeClub?.icon && (
+                <img src={iconSrc(activeClub)} alt="" className={activeClub.iconClass ?? ""} style={{ width: activeClub.iconSize ?? 20, height: activeClub.iconSize ?? 20 }} />
+              )}
+              <span className="flex-1 text-left">{activeClub?.label ?? "Club"}</span>
+              <svg className={`w-4 h-4 transition-transform ${mobileOpen ? "rotate-180" : ""}`} viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+              </svg>
+            </button>
+
+            {mobileOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMobileOpen(false)} />
+                <div className="absolute top-full left-0 right-0 mt-1 bg-slate-900 border border-slate-700 rounded-lg shadow-xl z-50 max-h-80 overflow-y-auto">
+                  {clubs.map((club) => renderClub(club, true))}
+                  {t21Url && (
+                    <button
+                      onClick={() => { setT21Open(true); setMobileOpen(false) }}
+                      className="flex items-center gap-2 w-full px-3 py-2.5 text-sm font-semibold text-indigo-400 hover:bg-slate-800 transition bg-transparent border-none cursor-pointer text-left"
+                    >
+                      <span className="w-4 h-4 rounded flex items-center justify-center bg-indigo-600 text-white text-[8px] font-bold shrink-0">#</span>
+                      <span className="text-xs">t21 Club</span>
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
+          {actions && (
+            <div className="flex items-center gap-2 shrink-0">
+              {actions}
+            </div>
           )}
         </div>
       </div>
