@@ -64,9 +64,19 @@ export default async function AdminPage() {
           <ArrowLeft size={20} />
           На главную
         </Link>
-        <div className="flex items-center gap-3">
-          <Shield className="text-amber-400" size={32} />
-          <h1 className="text-3xl font-bold">Админ-панель</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Shield className="text-amber-400" size={32} />
+            <h1 className="text-3xl font-bold">Админ-панель</h1>
+          </div>
+          {session.user.role === "sadmin" && (
+            <Link
+              href="/table"
+              className="rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-4 py-2 text-sm text-cyan-200 transition hover:border-cyan-500 hover:text-cyan-100"
+            >
+              🗺 Стол мастера
+            </Link>
+          )}
         </div>
       </header>
 

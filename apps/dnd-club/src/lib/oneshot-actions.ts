@@ -18,6 +18,7 @@ const RESERVED = new Set([
   "register",
   "oneshots",
   "oneshot",
+  "table",
   "uploads",
   "images",
   "favicon",

@@ -39,6 +39,7 @@ model User {
   reports         SessionReport[] @relation("reportAuthor")
   reviewedReports SessionReport[] @relation("reportReviewer")
   xpEvents        XpEvent[] @relation("xpCreator")
+  tableMessages   TableMessage[]
 
   @@map("users")
 }
@@ -62,6 +63,7 @@ model Campaign {
   statuses   Status[]
   rules      Rule[]
   reports    SessionReport[]
+  gameTables GameTable[]
 
   @@map("campaigns")
 }
@@ -104,6 +106,7 @@ model Character {
   reports  SessionReport[]
   xpEvents XpEvent[]
   statusAttendance StatusAttendance[]
+  gameTokens GameToken[]
 
   @@map("characters")
 }
@@ -335,5 +338,65 @@ model XpEvent {
   createdBy User?          @relation("xpCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@map("xp_events")
+}
+
+// --- Виртуальный стол мастера (только sadmin) ---
+
+model GameTable {
+  id         String   @id @default("main")
+  campaignId String?  @map("campaign_id")
+  mapUrl     String   @default("") @map("map_url")
+  mapScale   Float    @default(1) @map("map_scale")
+  mapX       Int      @default(0) @map("map_x")
+  mapY       Int      @default(0) @map("map_y")
+  cols       Int      @default(24)
+  rows       Int      @default(16)
+  cellSize   Int      @default(48) @map("cell_size")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  campaign Campaign?      @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  tokens   GameToken[]
+  messages TableMessage[]
+
+  @@map("game_tables")
+}
+
+model GameToken {
+  id          String   @id @default(cuid())
+  tableId     String   @map("table_id")
+  characterId String?  @map("character_id")
+  name        String
+  avatarUrl   String   @default("") @map("avatar_url")
+  color       String   @default("amber")
+  x           Int      @default(0)
+  y           Int      @default(0)
+  speed       Int      @default(30)
+  movedFeet   Int      @default(0) @map("moved_feet")
+  dashUsed    Boolean  @default(false) @map("dash_used")
+  actionUsed  Boolean  @default(false) @map("action_used")
+  bonusUsed   Boolean  @default(false) @map("bonus_used")
+  note        String   @default("")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  table     GameTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+
+  @@unique([tableId, characterId])
+  @@map("game_tokens")
+}
+
+model TableMessage {
+  id         String   @id @default(cuid())
+  tableId    String   @map("table_id")
+  userId     String   @map("user_id")
+  authorName String   @map("author_name")
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  table GameTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tableId, createdAt])
+  @@map("table_messages")
 }
 
