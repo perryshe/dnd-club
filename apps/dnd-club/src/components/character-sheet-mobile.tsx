@@ -660,33 +660,20 @@ export default function MobileCharacterSheet(props: Props) {
     );
   }
   function renderDetailsTab() {
-    const fields = [
+    // Порядок намеренный: сначала золото и вещи, затем заметки, потом остальное.
+    const textFields = [
+      { label: "Снаряжение", value: equipment, set: setEquipment },
+      { label: "Заметки", value: notes, set: setNotes },
       { label: "Черты характера", value: personalityTraits, set: setPersonalityTraits },
       { label: "Идеалы", value: ideals, set: setIdeals },
       { label: "Привязанности", value: bonds, set: setBonds },
       { label: "Слабости", value: flaws, set: setFlaws },
       { label: "Особенности и черты", value: featuresAndTraits, set: setFeaturesAndTraits },
-      { label: "Снаряжение", value: equipment, set: setEquipment },
       { label: "Предыстория", value: backstory, set: setBackstory },
-      { label: "Заметки", value: notes, set: setNotes },
     ];
 
     return (
       <div className="space-y-4">
-        {fields.map((f) => (
-          <Section key={f.label} title={f.label}>
-            {canEdit ? (
-              <textarea
-                value={f.value}
-                onChange={(e) => f.set(e.target.value)}
-                rows={4}
-                className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none text-sm resize-none"
-              />
-            ) : (
-              <p className="text-sm text-slate-300 whitespace-pre-wrap">{f.value || "-"}</p>
-            )}
-          </Section>
-        ))}
         <Section title="Золото и инвентарь">
           {canEdit ? (
             <InventoryEditor
@@ -717,6 +704,22 @@ export default function MobileCharacterSheet(props: Props) {
             </div>
           )}
         </Section>
+
+        {textFields.map((f) => (
+          <Section key={f.label} title={f.label}>
+            {canEdit ? (
+              <textarea
+                value={f.value}
+                onChange={(e) => f.set(e.target.value)}
+                rows={4}
+                className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none text-sm resize-none"
+              />
+            ) : (
+              <p className="text-sm text-slate-300 whitespace-pre-wrap">{f.value || "-"}</p>
+            )}
+          </Section>
+        ))}
+
         <Link
           href="/guide"
           className="block rounded-xl border border-slate-700 bg-slate-800/40 p-4 text-sm text-cyan-300 hover:border-cyan-500/60 transition"

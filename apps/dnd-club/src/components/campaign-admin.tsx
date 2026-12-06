@@ -50,6 +50,14 @@ export function StatusTimeline({
   const accent = color === "purple" ? "#a855f7" : "#f59e0b"
   const accentRgb = color === "purple" ? "168,85,247" : "245,158,11"
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
+  const defaultOpenId = (statuses.find((s) => s.status !== "plan") ?? statuses[0])?.id ?? null
+  const [openIds, setOpenIds] = useState<Record<string, boolean>>(() =>
+    defaultOpenId ? { [defaultOpenId]: true } : {}
+  )
+
+  function toggleStatusOpen(id: string) {
+    setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
 
   function scrollTo(id: string) {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
@@ -83,65 +91,80 @@ export function StatusTimeline({
         <div className="absolute left-[13px] top-3 bottom-3 w-[2px] bg-gradient-to-b from-current via-current/50 to-transparent rounded-full"
           style={{ color: accent }}
         />
-        {statuses.map((s, i) => (
+        {statuses.map((s, i) => {
+          const isOpen = !!openIds[s.id]
+          return (
           <div key={s.id} id={`status-${s.id}`} className="relative pb-8 last:pb-0 group scroll-mt-24">
             <div
               className={`absolute left-[7px] top-2 w-[14px] h-[14px] rounded-full border-[3px] ${dotColor} shadow-lg transition-transform duration-300 group-hover:scale-150`}
               style={{ boxShadow: `0 0 12px rgba(${accentRgb},0.4)` }}
             />
             <div className="bg-slate-800/80 backdrop-blur-sm rounded-xl p-6 border border-slate-700/80 ml-4 group-hover:border-slate-600 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:shadow-xl group-hover:shadow-black/30" style={{ borderLeftColor: `rgba(${accentRgb},0.15)`, borderLeftWidth: "3px" }}>
-              <div className="mb-3">
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold"
-                    style={{ backgroundColor: `rgba(${accentRgb},0.15)`, color: accent }}
-                  >
-                    {statuses.length - i}
-                  </span>
-                  <div className="min-w-0">
-                    <time className="text-xs text-slate-500 flex items-center gap-1">
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                      {new Date(s.date).toLocaleString("ru-RU", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" })} МСК
-                      {s.status === "plan" ? (
-                        <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-900/60 text-amber-300 border border-amber-700/50">ПЛАН</span>
-                      ) : (
-                        <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-900/60 text-green-300 border border-green-700/50">ПРОВЕДЕНО</span>
-                      )}
-                    </time>
-                    {s.status === "plan" && <CountdownTimer targetDate={new Date(s.date)} />}
-                    <h3 className="text-lg font-bold mt-0.5 text-white group-hover:text-current transition-colors flex items-center gap-2"
-                      style={{ color: color === "purple" ? "#d8b4fe" : "#fbbf24" }}
+              <div className="mb-3 cursor-pointer select-none" onClick={() => toggleStatusOpen(s.id)}>
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold"
+                      style={{ backgroundColor: `rgba(${accentRgb},0.15)`, color: accent }}
                     >
-                      {s.title}
-                      {s.questUrl && (
-                        <a href={s.questUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[10px] tracking-wider font-mono text-rose-400 hover:text-rose-300 border border-rose-700/50 px-1.5 py-0.5 rounded" onClick={(e) => e.stopPropagation()} title="Секретный квест">
-                          &#x1F3AD; Quest
-                        </a>
-                      )}
-                    </h3>
+                      {statuses.length - i}
+                    </span>
+                    <div className="min-w-0">
+                      <time className="text-xs text-slate-500 flex items-center gap-1">
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                        {new Date(s.date).toLocaleString("ru-RU", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" })} МСК
+                        {s.status === "plan" ? (
+                          <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-900/60 text-amber-300 border border-amber-700/50">ПЛАН</span>
+                        ) : (
+                          <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-900/60 text-green-300 border border-green-700/50">ПРОВЕДЕНО</span>
+                        )}
+                      </time>
+                      {s.status === "plan" && <CountdownTimer targetDate={new Date(s.date)} />}
+                      <h3 className="text-lg font-bold mt-0.5 text-white group-hover:text-current transition-colors flex items-center gap-2"
+                        style={{ color: color === "purple" ? "#d8b4fe" : "#fbbf24" }}
+                      >
+                        {s.title}
+                        {s.questUrl && (
+                          <a href={s.questUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[10px] tracking-wider font-mono text-rose-400 hover:text-rose-300 border border-rose-700/50 px-1.5 py-0.5 rounded" onClick={(e) => e.stopPropagation()} title="Секретный квест">
+                            &#x1F3AD; Quest
+                          </a>
+                        )}
+                      </h3>
+                    </div>
                   </div>
+                  <span
+                    aria-expanded={isOpen}
+                    className={"shrink-0 text-slate-500 transition-transform duration-200 " + (isOpen ? "rotate-180" : "")}
+                  >
+                    &#9660;
+                  </span>
                 </div>
                 {isAdmin && (
-                  <div className="flex flex-wrap items-center gap-2 ml-9">
+                  <div className="flex flex-wrap items-center gap-2 ml-9" onClick={(e) => e.stopPropagation()}>
                     <EditStatusButton statusId={s.id} date={new Date(s.date).toLocaleString("sv-SE", { timeZone: "Europe/Moscow", hour12: false }).replace(" ", "T").slice(0, 16)} title={s.title} essay={s.essay} result={s.result} questUrl={s.questUrl} />
                     <ToggleStatusButton statusId={s.id} currentStatus={s.status} />
                     <DeleteStatusButton statusId={s.id} />
                   </div>
                 )}
               </div>
-              {s.essay && <p className="text-slate-300 text-sm whitespace-pre-wrap mb-3 leading-relaxed">{s.essay}</p>}
-              {s.result && (
-                <div className={`bg-slate-900/60 rounded-lg p-4 border-l-4 ${resultBorder} backdrop-blur-sm`}>
-                  <span className={`text-xs font-bold uppercase tracking-wider ${resultLabel}`}>Результат</span>
-                  <p className="text-sm text-slate-300 mt-1.5">{s.result}</p>
-                </div>
+              {isOpen && (
+                <>
+                  {s.essay && <p className="text-slate-300 text-sm whitespace-pre-wrap mb-3 leading-relaxed">{s.essay}</p>}
+                  {s.result && (
+                    <div className={`bg-slate-900/60 rounded-lg p-4 border-l-4 ${resultBorder} backdrop-blur-sm`}>
+                      <span className={`text-xs font-bold uppercase tracking-wider ${resultLabel}`}>Результат</span>
+                      <p className="text-sm text-slate-300 mt-1.5">{s.result}</p>
+                    </div>
+                  )}
+                  {s.images.length > 0 && (
+                    <StatusImages images={s.images} isAdmin={isAdmin} onImageClick={setSelectedImage} />
+                  )}
+                  {isApproved && <div className="mt-3"><StatusImageUpload statusId={s.id} /></div>}
+                </>
               )}
-              {s.images.length > 0 && (
-                <StatusImages images={s.images} isAdmin={isAdmin} onImageClick={setSelectedImage} />
-              )}
-              {isApproved && <div className="mt-3"><StatusImageUpload statusId={s.id} /></div>}
             </div>
           </div>
-        ))}
+          )
+        })}
       </div>
       {selectedImage && (
         <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center" onClick={() => setSelectedImage(null)}>

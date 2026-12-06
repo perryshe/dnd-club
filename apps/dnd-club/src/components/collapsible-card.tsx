@@ -10,7 +10,7 @@ export default function CollapsibleCard({
   title,
   children,
   className = "",
-  defaultOpen = true,
+  defaultOpen = false,
 }: Props) {
   return (
     <details open={defaultOpen} className={className + " group"}>
