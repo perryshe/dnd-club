@@ -5,7 +5,7 @@ import Link from "next/link"
 import { ArrowLeft, Shield } from "lucide-react"
 import { ApproveButton } from "./approve-button"
 import { DeleteButton } from "./delete-button"
-import { setUserRole } from "./actions"
+import { setUserRole, resetUserPassword } from "./actions"
 import { approveOneShot, rejectOneShot, deleteOneShot } from "@/lib/oneshot-actions"
 import { approveSessionReport, rejectSessionReport } from "@/lib/report-actions"
 
@@ -19,6 +19,9 @@ export default async function AdminPage() {
     orderBy: { createdAt: "desc" },
     select: { id: true, email: true, name: true, role: true, createdAt: true },
   })
+
+  const ROLE_RANK: Record<string, number> = { pending: 0, user: 1, admin: 2, sadmin: 3 }
+  const actorRank = ROLE_RANK[session.user.role] ?? 0
 
   const oneShots = await prisma.campaign.findMany({
     where: { kind: "oneshot" },
@@ -242,7 +245,10 @@ export default async function AdminPage() {
                 </tr>
               </thead>
               <tbody>
-                {users.map((user: any) => (
+                {users.map((user: any) => {
+                  const canResetPassword =
+                    user.id !== session.user.id && (ROLE_RANK[user.role] ?? 0) < actorRank
+                  return (
                   <tr
                     key={user.id}
                     className="border-b border-slate-700/50 hover:bg-slate-700/30"
@@ -343,10 +349,36 @@ export default async function AdminPage() {
                           </form>
                         )}
                         {user.role !== "admin" && user.role !== "sadmin" && <DeleteButton userId={user.id} />}
+                        {canResetPassword && (
+                          <details className="relative">
+                            <summary className="cursor-pointer list-none rounded bg-slate-700 px-2 py-1 text-xs transition hover:bg-slate-600 [&::-webkit-details-marker]:hidden">
+                              Пароль
+                            </summary>
+                            <form
+                              action={resetUserPassword.bind(null, user.id)}
+                              className="absolute right-0 z-20 mt-1 flex items-center gap-1.5 rounded-lg border border-slate-600 bg-slate-900 p-2 shadow-xl"
+                            >
+                              <input
+                                name="password"
+                                type="password"
+                                minLength={6}
+                                maxLength={128}
+                                required
+                                autoComplete="new-password"
+                                placeholder="Новый пароль"
+                                className="w-40 rounded border border-slate-600 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-amber-500"
+                              />
+                              <button className="rounded bg-amber-600 px-2 py-1 text-xs transition hover:bg-amber-500">
+                                OK
+                              </button>
+                            </form>
+                          </details>
+                        )}
                       </div>
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>
