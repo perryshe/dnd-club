@@ -39,7 +39,7 @@ export default function GuidePage() {
         </p>
 
         <div className="space-y-3">
-          <CollapsibleCard title="1. База: бросок d20" className={card} defaultOpen>
+          <CollapsibleCard title="1. База: бросок d20" className={card}>
             <p className="text-sm text-slate-300">
               Почти всё в игре решает <b>d20</b> — двадцатигранный кубик. Ты кидаешь его,
               прибавляешь модификатор и сравниваешь результат с числом, которое назначил
@@ -53,7 +53,7 @@ export default function GuidePage() {
             </p>
           </CollapsibleCard>
 
-          <CollapsibleCard title="2. Три типа бросков" className={card} defaultOpen>
+          <CollapsibleCard title="2. Три типа бросков" className={card}>
             <div className="space-y-3 text-sm">
               <div>
                 <div className="font-semibold text-slate-100">Проверка характеристики</div>
@@ -188,7 +188,7 @@ export default function GuidePage() {
             </p>
           </CollapsibleCard>
 
-          <CollapsibleCard title="10. Мини-тренажёр" className={card} defaultOpen>
+          <CollapsibleCard title="10. Мини-тренажёр" className={card}>
             <p className="text-sm text-slate-400 mb-3">
               Выбери ситуацию, поменяй характеристику и нажми «Бросить». Покажет формулу
               пошагово — как за столом.

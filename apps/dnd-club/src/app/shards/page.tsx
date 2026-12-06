@@ -217,6 +217,27 @@ export default async function ShardsPage() {
           />
         </section>
 
+        {/* === GUIDE (перед летописью) === */}
+        <Link
+          href="/guide"
+          className="group block relative overflow-hidden rounded-2xl border-2 border-cyan-800/40 bg-gradient-to-br from-cyan-950/40 via-slate-900 to-slate-950 p-6 transition hover:border-cyan-500/70 hover:shadow-xl hover:shadow-cyan-900/20 font-mono"
+        >
+          <div className="absolute -right-4 -top-6 text-8xl opacity-10 select-none pointer-events-none">📜</div>
+          <div className="relative flex items-start gap-4">
+            <div className="p-3 rounded-xl bg-cyan-900/40 border border-cyan-700/30 text-cyan-400">
+              <Scroll size={26} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs tracking-widest uppercase text-cyan-600/80">// Свиток новичка</p>
+              <h2 className="text-xl font-black text-cyan-200">Гайд: как играть</h2>
+              <p className="text-sm text-slate-400 mt-1 font-sans">
+                Какой кубик кидать, что прибавлять и что значат числа на листе. С мини-тренажёром.
+              </p>
+            </div>
+            <span className="ml-auto self-center text-cyan-400 group-hover:translate-x-1 transition">→</span>
+          </div>
+        </Link>
+
         {/* === STATUSES (ЛЕТОПИСЬ) === */}
         <section id="statuses">
           <div className="flex items-center justify-between mb-6">

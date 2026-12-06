@@ -56,16 +56,18 @@ const PRESETS: Preset[] = [
   },
 ]
 
-type Result = {
+type Attempt = {
   rolls: number[]
   used: number
   abilityMod: number
   profBonus: number
+  extraMod: number
   total: number
   success: boolean
   damage?: number
-  mode: Mode
 }
+
+const ATTEMPTS = 5
 
 function d20() {
   return Math.floor(Math.random() * 20) + 1
@@ -81,39 +83,51 @@ export default function GuideTrainer() {
 
   const [score, setScore] = useState(preset.defaultScore)
   const [prof, setProf] = useState(preset.prof)
+  const [extraMod, setExtraMod] = useState(0)
   const [mode, setMode] = useState<Mode>("normal")
-  const [result, setResult] = useState<Result | null>(null)
+  const [attempts, setAttempts] = useState<Attempt[] | null>(null)
+
+  function reset() {
+    setAttempts(null)
+  }
 
   function choosePreset(next: Preset) {
     setPresetKey(next.key)
     setScore(next.defaultScore)
     setProf(next.prof)
+    setExtraMod(0)
     setMode("normal")
-    setResult(null)
+    reset()
   }
 
-  function roll() {
-    const rolls = mode === "normal" ? [d20()] : [d20(), d20()]
-    const used =
-      mode === "adv" ? Math.max(...rolls) : mode === "dis" ? Math.min(...rolls) : rolls[0]
-
+  function rollFive() {
     const abilityMod = abilityModifier(score)
     const profBonus = prof ? 2 : 0
-    const total = used + abilityMod + profBonus
-    const success = total >= preset.target
 
-    let damage: number | undefined
-    if (success && preset.damageDie) {
-      damage = Math.max(0, die(preset.damageDie) + abilityMod)
-    }
+    const results: Attempt[] = Array.from({ length: ATTEMPTS }, () => {
+      const rolls = mode === "normal" ? [d20()] : [d20(), d20()]
+      const used =
+        mode === "adv" ? Math.max(...rolls) : mode === "dis" ? Math.min(...rolls) : rolls[0]
+      const total = used + abilityMod + profBonus + extraMod
+      const success = total >= preset.target
+      const damageDie = preset.damageDie
+      const damage =
+        success && damageDie
+          ? Math.max(0, die(damageDie) + abilityMod)
+          : undefined
 
-    setResult({ rolls, used, abilityMod, profBonus, total, success, damage, mode })
+      return { rolls, used, abilityMod, profBonus, extraMod, total, success, damage }
+    })
+
+    setAttempts(results)
   }
 
   const modText = (n: number) => (n >= 0 ? `+${n}` : `${n}`)
+  const successCount = attempts?.filter((a) => a.success).length ?? 0
 
   return (
     <div className="space-y-4">
+      {/* Ситуация */}
       <div className="grid gap-2 sm:grid-cols-3">
         {PRESETS.map((p) => (
           <button
@@ -138,9 +152,11 @@ export default function GuideTrainer() {
         <span className="font-bold text-slate-200">
           {preset.targetLabel} {preset.target}
         </span>
+        <span className="text-slate-500"> · кидаем {ATTEMPTS} попыток подряд</span>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* Ввод */}
+      <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <label className="text-xs text-slate-400 block mb-1">
             Характеристика ({preset.abilityLabel})
@@ -151,7 +167,7 @@ export default function GuideTrainer() {
             value={score}
             onValueChange={(v) => {
               setScore(v)
-              setResult(null)
+              reset()
             }}
             className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-center text-lg font-bold focus:border-amber-400 outline-none"
           />
@@ -161,12 +177,31 @@ export default function GuideTrainer() {
         </div>
 
         <div>
+          <label className="text-xs text-slate-400 block mb-1">
+            Бонус атаки / магии / убеждения
+          </label>
+          <NumberField
+            min={0}
+            max={10}
+            value={extraMod}
+            onValueChange={(v) => {
+              setExtraMod(v)
+              reset()
+            }}
+            className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-center text-lg font-bold focus:border-amber-400 outline-none"
+          />
+          <div className="mt-1 text-xs text-slate-500">
+            Любое значение 0–10. Прибавляется к каждому броску.
+          </div>
+        </div>
+
+        <div>
           <label className="text-xs text-slate-400 block mb-1">Владение навыком / оружием</label>
           <button
             type="button"
             onClick={() => {
               setProf(!prof)
-              setResult(null)
+              reset()
             }}
             className={
               "w-full px-3 py-2 rounded-lg border text-sm font-semibold transition " +
@@ -180,6 +215,7 @@ export default function GuideTrainer() {
         </div>
       </div>
 
+      {/* Режим броска */}
       <div>
         <span className="text-xs text-slate-400 block mb-1">Бросок d20</span>
         <div className="grid grid-cols-3 gap-2">
@@ -193,7 +229,7 @@ export default function GuideTrainer() {
               type="button"
               onClick={() => {
                 setMode(value)
-                setResult(null)
+                reset()
               }}
               className={
                 "rounded-lg border px-2 py-2 text-xs font-semibold transition " +
@@ -210,48 +246,72 @@ export default function GuideTrainer() {
 
       <button
         type="button"
-        onClick={roll}
+        onClick={rollFive}
         className="w-full rounded-lg bg-amber-600 hover:bg-amber-700 px-4 py-3 text-sm font-bold text-white transition"
       >
-        Бросить d20
+        Бросить {ATTEMPTS} раз
       </button>
 
-      {result && (
-        <div
-          className={
-            "rounded-lg border p-4 " +
-            (result.success
-              ? "border-green-700 bg-green-950/40"
-              : "border-red-800 bg-red-950/40")
-          }
-        >
-          <div className={"text-lg font-bold " + (result.success ? "text-green-400" : "text-red-400")}>
-            {result.success ? "Успех" : "Не получилось"}
+      {/* Результаты */}
+      {attempts && (
+        <div className="space-y-3">
+          <div
+            className={
+              "rounded-lg border p-3 flex items-center justify-between " +
+              (successCount >= 4
+                ? "border-green-700 bg-green-950/40"
+                : successCount >= 2
+                  ? "border-amber-700 bg-amber-950/30"
+                  : "border-red-800 bg-red-950/40")
+            }
+          >
+            <span className="text-sm text-slate-300">Успехов</span>
+            <span className="text-2xl font-black text-white">
+              {successCount} / {ATTEMPTS}
+            </span>
           </div>
 
-          <div className="mt-2 text-sm text-slate-300 font-mono break-words">
-            {result.rolls.length > 1 && (
-              <span className="text-slate-500">
-                d20: {result.rolls.join(" / ")} → берём {result.used}
-                <br />
-              </span>
-            )}
-            {result.rolls.length === 1 && <>d20: {result.used} <br /></>}
-            {result.used} {modText(result.abilityMod)} ({preset.abilityLabel}){" "}
-            {result.profBonus > 0 && <>+ {result.profBonus} (мастерство) </>}
-            = <span className="font-bold text-white">{result.total}</span>{" "}
-            {result.success ? "≥" : "<"} {preset.targetLabel} {preset.target}
+          <div className="space-y-2">
+            {attempts.map((a, i) => (
+              <div
+                key={i}
+                className={
+                  "rounded-lg border px-3 py-2 text-sm font-mono " +
+                  (a.success
+                    ? "border-green-800 bg-green-950/20"
+                    : "border-red-900 bg-red-950/20")
+                }
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">#{i + 1}</span>
+                  <span className={a.success ? "text-green-400 font-bold" : "text-red-400 font-bold"}>
+                    {a.success ? "успех" : "мимо"}
+                  </span>
+                </div>
+                <div className="text-slate-300 mt-1 break-words">
+                  {a.rolls.length > 1 && (
+                    <span className="text-slate-500">
+                      d20: {a.rolls.join(" / ")} → {a.used} ·{" "}
+                    </span>
+                  )}
+                  {a.rolls.length === 1 && <>d20: {a.used} · </>}
+                  {a.used} {modText(a.abilityMod)}
+                  {a.profBonus > 0 && <> {modText(a.profBonus)}</>}
+                  {a.extraMod > 0 && <> {modText(a.extraMod)}</>}
+                  {" = "}
+                  <span className="font-bold text-white">{a.total}</span>{" "}
+                  {a.success ? "≥" : "<"} {preset.targetLabel} {preset.target}
+                </div>
+                {a.damage !== undefined && (
+                  <div className="text-amber-300 text-xs mt-0.5">Урон: {a.damage}</div>
+                )}
+              </div>
+            ))}
           </div>
 
-          {preset.damageDie && result.success && result.damage !== undefined && (
-            <div className="mt-2 text-sm text-amber-300 font-mono">
-              Урон: 1d{preset.damageDie} {modText(result.abilityMod)} = {result.damage}
-            </div>
-          )}
-
-          <div className="mt-2 text-xs text-slate-500">
-            {result.mode === "adv" && "Преимущество: кинули 2d20 и взяли лучший."}
-            {result.mode === "dis" && "Помеха: кинули 2d20 и взяли худший."}
+          <div className="text-xs text-slate-500">
+            Сравни: поменяй характеристику или бонус и брось снова. Успехов должно стать
+            заметно больше, если значение выше.
           </div>
         </div>
       )}

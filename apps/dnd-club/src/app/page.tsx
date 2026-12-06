@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Sword, ArrowRight, Users } from "lucide-react"
+import { Sword, ArrowRight, Users, Scroll } from "lucide-react"
 import { ClubHeader } from "club-nav"
 import { prisma } from "@/lib/prisma"
 
@@ -176,6 +176,29 @@ export default async function Home() {
                     <ArrowRight size={16} />
                   </div>
                 </div>
+              </div>
+            </Link>
+          </div>
+
+          {/* Guide banner — свиток новичка */}
+          <div className="max-w-5xl mx-auto pt-8">
+            <Link
+              href="/guide"
+              className="group block relative overflow-hidden rounded-2xl border-2 border-amber-800/40 bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-950 p-5 sm:p-6 transition hover:border-amber-500/70 hover:shadow-xl hover:shadow-amber-900/20"
+            >
+              <div className="absolute -right-4 -top-6 text-8xl opacity-10 select-none pointer-events-none">📜</div>
+              <div className="relative flex items-start gap-4">
+                <div className="p-3 rounded-xl bg-amber-900/40 border border-amber-700/30 text-amber-400">
+                  <Scroll size={26} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-mono tracking-widest uppercase text-amber-600/80">Свиток новичка</p>
+                  <h2 className="text-xl font-black text-amber-200">Гайд: как играть</h2>
+                  <p className="text-sm text-slate-400 mt-1">
+                    Какой кубик кидать, что прибавлять и что значат числа на листе. С мини-тренажёром.
+                  </p>
+                </div>
+                <span className="ml-auto self-center text-amber-400 group-hover:translate-x-1 transition">→</span>
               </div>
             </Link>
           </div>
