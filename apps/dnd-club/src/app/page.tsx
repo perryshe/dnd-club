@@ -183,7 +183,7 @@ export default async function Home() {
       </div>
 
       {/* Guide banner — отдельный блок, чтобы не лип к подвалу */}
-      <section className="container mx-auto px-4 pt-12 pb-4 max-w-5xl">
+      <section className="container mx-auto px-4 pt-12 pb-10 max-w-5xl">
         <Link
           href="/guide"
           className="group block relative overflow-hidden rounded-2xl border-2 border-amber-800/40 bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-950 p-5 sm:p-6 transition hover:border-amber-500/70 hover:shadow-xl hover:shadow-amber-900/20"
