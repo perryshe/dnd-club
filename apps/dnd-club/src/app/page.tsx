@@ -68,22 +68,27 @@ export default async function Home() {
     reportStatsByCampaign.set(row.campaignId, stats)
   }
 
-  const summaryHeroRows: SummaryHero[] = summaryHeroes.map((hero) => ({
-    id: hero.id,
-    name: hero.name,
-    campaignName: hero.campaign.name,
-    campaignSlug: hero.campaign.slug,
-    ownerName: hero.user?.name || hero.user?.schoolNick || "—",
-    race: hero.race,
-    charClass: hero.class,
-    level: hero.level,
-    hp: hero.hp,
-    maxHp: hero.maxHp,
-    ac: hero.ac,
-    xp: hero.experiencePoints,
-    gold: hero.gold,
-    stars: heroStarInfo(hero, sessionsByCampaign.get(hero.campaignId) ?? []).filled,
-  }))
+  const summaryHeroRows: SummaryHero[] = summaryHeroes.map((hero) => {
+    const star = heroStarInfo(hero, sessionsByCampaign.get(hero.campaignId) ?? [])
+    return {
+      id: hero.id,
+      name: hero.name,
+      campaignName: hero.campaign.name,
+      campaignSlug: hero.campaign.slug,
+      href: `/${hero.campaign.slug}/characters/${hero.id}`,
+      ownerName: hero.user?.name || hero.user?.schoolNick || "—",
+      race: hero.race,
+      charClass: hero.class,
+      level: hero.level,
+      hp: hero.hp,
+      maxHp: hero.maxHp,
+      ac: hero.ac,
+      xp: hero.experiencePoints,
+      gold: hero.gold,
+      sessions: star.filled,
+      active: star.active,
+    }
+  })
 
   const summaryCampaignRows: SummaryCampaign[] = summaryCampaigns.map((campaign) => {
     const sessions = sessionsByCampaign.get(campaign.id) ?? []
