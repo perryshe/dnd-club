@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import { createCharacter, updateCharacter } from "@/lib/character-actions"
 import { abilityModifier } from "@/lib/character-utils"
 import NumberField from "@/components/number-field"
+import InventoryEditor from "@/components/inventory-editor"
+import { normalizeInventory, type InventoryItem } from "@/lib/inventory"
 
 const ABILITIES = [
   { label: "СИЛ", name: "str" },
@@ -90,6 +92,8 @@ export default function CharacterForm({
     parseSheet(sheet, "attacks", [])
   )
   const [proficiencyBonus, setProficiencyBonus] = useState(character?.proficiencyBonus ?? 2)
+  const [gold, setGold] = useState(character?.gold ?? 0)
+  const [inventory, setInventory] = useState<InventoryItem[]>(() => normalizeInventory(character?.inventory))
 
   function updateAbility(name: string, value: number) {
     setAbilityScores((prev) => ({ ...prev, [name]: value }))
@@ -133,6 +137,8 @@ export default function CharacterForm({
     formData.set("savingThrows", JSON.stringify(savingThrows))
     formData.set("skills", JSON.stringify(skillProfs))
     formData.set("attacks", JSON.stringify(attacks))
+    formData.set("gold", String(gold))
+    formData.set("inventory", JSON.stringify(inventory))
 
     const spells: Record<string, string[]> = {}
     for (let i = 0; i <= 9; i++) {
@@ -462,7 +468,17 @@ export default function CharacterForm({
       </div>
 
       <div className={sectionClass}>
-        <h2 className="text-lg font-bold mb-4 text-amber-400">Снаряжение</h2>
+        <h2 className="text-lg font-bold mb-4 text-amber-400">Золото и инвентарь</h2>
+        <InventoryEditor
+          gold={gold}
+          onGoldChange={setGold}
+          items={inventory}
+          onItemsChange={setInventory}
+        />
+      </div>
+
+      <div className={sectionClass}>
+        <h2 className="text-lg font-bold mb-4 text-amber-400">Снаряжение (текстом)</h2>
         <textarea name="equipment" rows={4} defaultValue={character?.equipment ?? ""} placeholder="Каждый предмет с новой строки"
           className="w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none resize-none" />
       </div>

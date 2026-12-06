@@ -18,6 +18,8 @@ import {
   ABILITY_KEYS,
 } from "@/lib/character-utils";
 import NumberField from "@/components/number-field";
+import InventoryEditor from "@/components/inventory-editor";
+import { normalizeInventory, type InventoryItem } from "@/lib/inventory";
 
 type Tab = "stats" | "combat" | "spells" | "details";
 
@@ -115,6 +117,8 @@ export default function MobileCharacterSheet(props: Props) {
   const [spellSaveDc, setSpellSaveDc] = useState(sheet.spellSaveDc ?? 0);
   const [spellAttackBonus, setSpellAttackBonus] = useState(sheet.spellAttackBonus || "");
   const [equipment, setEquipment] = useState(character.equipment || "");
+  const [gold, setGold] = useState(character.gold ?? 0);
+  const [inventory, setInventory] = useState<InventoryItem[]>(() => normalizeInventory(character.inventory));
   const [backstory, setBackstory] = useState(character.backstory || "");
   const [notes, setNotes] = useState(character.notes || "");
   function spellList(level: number): string[] {
@@ -180,6 +184,8 @@ export default function MobileCharacterSheet(props: Props) {
     fd.set("spellSaveDc", String(spellSaveDc));
     fd.set("spellAttackBonus", String(spellAttackBonus));
     fd.set("equipment", equipment);
+    fd.set("gold", String(gold));
+    fd.set("inventory", JSON.stringify(inventory));
     fd.set("backstory", backstory);
     fd.set("notes", notes);
 
@@ -681,6 +687,36 @@ export default function MobileCharacterSheet(props: Props) {
             )}
           </Section>
         ))}
+        <Section title="Золото и инвентарь">
+          {canEdit ? (
+            <InventoryEditor
+              gold={gold}
+              onGoldChange={setGold}
+              items={inventory}
+              onItemsChange={setInventory}
+            />
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <span className="text-xs text-slate-400 block mb-1">Золото</span>
+                <div className="text-lg font-bold text-amber-400">{gold} зм</div>
+              </div>
+              {inventory.length === 0 ? (
+                <p className="text-sm text-slate-500">Инвентарь пуст</p>
+              ) : (
+                <ul className="space-y-1">
+                  {inventory.map((item) => (
+                    <li key={item.id} className="text-sm text-slate-300">
+                      <span className="font-semibold">{item.name}</span>
+                      {item.qty > 1 && <span className="text-slate-500"> ×{item.qty}</span>}
+                      {item.note && <span className="text-slate-500"> — {item.note}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </Section>
         <Link
           href="/guide"
           className="block rounded-xl border border-slate-700 bg-slate-800/40 p-4 text-sm text-cyan-300 hover:border-cyan-500/60 transition"

@@ -77,6 +77,8 @@ model Character {
   stats            Json     @default("{}")
   sheet            Json     @default("{}")
   equipment        String   @default("")
+  gold             Int      @default(0)
+  inventory        Json     @default("[]")
   notes            String   @default("")
   backstory        String   @default("")
   createdAt        DateTime @default(now()) @map("created_at")

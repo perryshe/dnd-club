@@ -1,10 +1,22 @@
 "use server"
 
 import { prisma } from "@/lib/prisma"
+import { Prisma } from "@prisma/client"
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
 import { saveFile } from "./admin-actions"
 import { abilityModifier } from "@/lib/character-utils"
+import { normalizeInventory } from "@/lib/inventory"
+
+function parseInventoryField(formData: FormData) {
+  const raw = formData.get("inventory")
+  if (typeof raw !== "string" || !raw.trim()) return []
+  try {
+    return normalizeInventory(JSON.parse(raw))
+  } catch {
+    return []
+  }
+}
 
 async function handleAvatar(formData: FormData): Promise<string> {
   const avatarFile = formData.get("avatar") as File | null
@@ -93,6 +105,8 @@ export async function createCharacter(slug: string, formData: FormData) {
       stats,
       sheet,
       equipment: getStr("equipment"),
+      gold: getNum("gold", 0, 0),
+      inventory: parseInventoryField(formData) as unknown as Prisma.InputJsonValue,
       notes: getStr("notes"),
       backstory: getStr("backstory"),
     },
@@ -183,6 +197,10 @@ export async function updateCharacter(characterId: string, formData: FormData) {
       stats,
       sheet,
       equipment: getStr("equipment"),
+      ...(formData.has("gold") ? { gold: getNum("gold", 0, 0) } : {}),
+      ...(formData.has("inventory")
+        ? { inventory: parseInventoryField(formData) as unknown as Prisma.InputJsonValue }
+        : {}),
       notes: getStr("notes"),
       backstory: getStr("backstory"),
     },

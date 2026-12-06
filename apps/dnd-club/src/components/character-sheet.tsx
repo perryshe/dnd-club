@@ -8,6 +8,7 @@ import { deleteCharacter, transferCharacter } from "@/lib/character-actions"
 import { abilityModifier, formatMod, ABILITY_NAMES, ABILITY_FULL_NAMES, SKILL_LABELS, SKILL_ABILITY } from "@/lib/character-utils"
 import MobileCharacterSheet from "@/components/character-sheet-mobile"
 import CollapsibleCard from "@/components/collapsible-card"
+import { normalizeInventory } from "@/lib/inventory"
 
 export default async function CharacterSheet({
   characterId,
@@ -54,6 +55,8 @@ export default async function CharacterSheet({
   const spells = (sheet?.spells || {}) as Record<string, string[]>
   const canDelete = session?.user?.role === "admin" || session?.user?.role === "sadmin" || session?.user?.id === character.userId
   const equipment = character.equipment ? character.equipment.split("\n").filter(Boolean) : []
+  const inventory = normalizeInventory(character.inventory)
+  const gold = character.gold ?? 0
 
   const sectionCard = `bg-slate-800 rounded-xl p-6 border ${accentBorder}`
 
@@ -327,9 +330,28 @@ export default async function CharacterSheet({
             </CollapsibleCard>
 
             <CollapsibleCard title="Снаряжение" className={sectionCard}>
+              <div className="mb-3 flex items-center justify-between rounded-lg bg-amber-950/30 border border-amber-800/30 px-3 py-2">
+                <span className="text-sm text-slate-400">Золото</span>
+                <span className="text-lg font-bold text-amber-400">{gold} зм</span>
+              </div>
+
+              {inventory.length > 0 && (
+                <ul className="space-y-1 mb-3">
+                  {inventory.map((item) => (
+                    <li key={item.id} className="text-sm text-slate-300">
+                      <span className="font-semibold">{item.name}</span>
+                      {item.qty > 1 && <span className="text-slate-500"> ×{item.qty}</span>}
+                      {item.note && <span className="text-slate-500"> — {item.note}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
               {equipment.length > 0 ? (
                 <ul className="list-disc list-inside text-sm text-slate-300 space-y-1">{equipment.map((item, i) => <li key={i}>{item}</li>)}</ul>
-              ) : <p className="text-slate-500 text-sm">Нет снаряжения</p>}
+              ) : inventory.length === 0 ? (
+                <p className="text-slate-500 text-sm">Нет снаряжения</p>
+              ) : null}
             </CollapsibleCard>
 
             {character.backstory && (
