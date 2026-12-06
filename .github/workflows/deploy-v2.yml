@@ -26,6 +26,9 @@ jobs:
     if: github.ref == 'refs/heads/develop'
     runs-on: [self-hosted, linux, x64, d21]
     timeout-minutes: 45
+    env:
+      # Номер сборки в подвале сайта: 1.2.<номер запуска деплоя>.
+      APP_VERSION: "1.2.${{ github.run_number }}"
 
     steps:
       - name: Sync repository

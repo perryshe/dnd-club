@@ -24,6 +24,7 @@ export default async function RootLayout({
   children: React.ReactNode
 }) {
   const session = await auth()
+  const appVersion = process.env.APP_VERSION || "1.2.0"
 
   let onlineUsers: OnlineUser[] = []
   if (session?.user?.id) {
@@ -89,7 +90,7 @@ export default async function RootLayout({
             <div className="container mx-auto px-4 h-10 flex items-center justify-between">
               <div className="flex items-center gap-2 text-slate-600">
                 <Cpu size={12} />
-                <span className="text-[10px] font-mono tracking-[0.25em] uppercase">v.1.0 — d21 network</span>
+                <span className="text-[10px] font-mono tracking-[0.25em] uppercase">v{appVersion} — d21 network</span>
                 <span className="text-[8px] text-slate-700 font-mono">system online</span>
               </div>
             </div>

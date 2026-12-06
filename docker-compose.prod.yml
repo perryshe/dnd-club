@@ -34,6 +34,7 @@ services:
       - NEXT_PUBLIC_T21_GAME_URL=https://d21-club.ru/t21
       - ADMIN_EMAIL=admin@dnd-club.ru
       - ADMIN_PASSWORD=admin123
+      - APP_VERSION=${APP_VERSION:-1.2.0}
     depends_on:
       db:
         condition: service_healthy
