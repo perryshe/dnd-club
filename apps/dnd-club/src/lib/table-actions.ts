@@ -9,7 +9,9 @@ const COLORS = ["amber", "cyan", "emerald", "rose", "violet", "orange", "lime", 
 
 async function requireSAdmin() {
   const session = await auth()
-  if (session?.user?.role !== "sadmin") throw new Error("Стол доступен только супер-администратору")
+  if (!session?.user || session.user.role !== "sadmin") {
+    throw new Error("Стол доступен только супер-администратору")
+  }
   return session
 }
 
@@ -251,8 +253,7 @@ export async function listMessages(tableId: string) {
 }
 
 export async function sendMessage(tableId: string, formData: FormData) {
-  await requireSAdmin()
-  const session = await auth()
+  const session = await requireSAdmin()
   const body = String(formData.get("body") || "").trim()
   if (!body) return
   if (body.length > 1000) throw new Error("Сообщение слишком длинное")
