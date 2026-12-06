@@ -134,7 +134,7 @@ export default async function ShardsPage() {
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-mono">
                         <span className={char.hp >= char.maxHp ? "text-green-400" : char.hp <= char.maxHp * 0.3 ? "text-red-400" : "text-yellow-400"}>HP: {char.hp}/{char.maxHp}</span>
                         <span className="text-cyan-400">AC: {char.ac}</span>
-                        <span className="text-slate-600">STR:{s.str ?? 10} DEX:{s.dex ?? 10} CON:{s.con ?? 10}</span>
+                        <span className="text-slate-600">СИЛ:{s.str ?? 10} ЛВК:{s.dex ?? 10} ВЫН:{s.con ?? 10}</span>
                       </div>
                     </Link>
                     {(isAdmin || session?.user?.id === char.userId) && (

@@ -5,7 +5,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft, Trash2, Pencil, ArrowRightLeft, FileDown } from "lucide-react"
 import { deleteCharacter, transferCharacter } from "@/lib/character-actions"
-import { abilityModifier, formatMod, ABILITY_NAMES, SKILL_LABELS, SKILL_ABILITY } from "@/lib/character-utils"
+import { abilityModifier, formatMod, ABILITY_NAMES, ABILITY_FULL_NAMES, SKILL_LABELS, SKILL_ABILITY } from "@/lib/character-utils"
 import MobileCharacterSheet from "@/components/character-sheet-mobile"
 
 export default async function CharacterSheet({
@@ -215,7 +215,7 @@ export default async function CharacterSheet({
                         <span className="w-5 h-5 rounded-full bg-slate-700 flex items-center justify-center text-xs text-slate-500">-</span>
                       )}
                       <span className={`w-8 text-center font-mono text-sm font-bold ${total >= 0 ? "text-green-400" : "text-red-400"}`}>{formatMod(total)}</span>
-                      <span className="text-sm text-slate-300">{ABILITY_NAMES[key]}</span>
+                      <span className="text-sm text-slate-300">{ABILITY_FULL_NAMES[key]}</span>
                     </div>
                   )
                 })}

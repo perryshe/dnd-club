@@ -11,6 +11,7 @@ import {
   formatMod,
   SKILL_ABILITY,
   ABILITY_NAMES,
+  ABILITY_FULL_NAMES,
   SKILL_LABELS,
   SKILL_KEYS,
   ABILITY_KEYS,
@@ -350,7 +351,7 @@ export default function MobileCharacterSheet(props: Props) {
                   <span className={"w-8 text-center font-mono text-sm font-bold " + (total >= 0 ? "text-green-400" : "text-red-400")}>
                     {formatMod(total)}
                   </span>
-                  <span className="text-sm text-slate-300">{ABILITY_NAMES[key]}</span>
+                  <span className="text-sm text-slate-300">{ABILITY_FULL_NAMES[key]}</span>
                 </div>
               );
             })}
@@ -589,7 +590,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Х-ка</label>
               {canEdit ? (
-                <input value={spellcastingAbility} onChange={(e) => setSpellcastingAbility(e.target.value)} className={inputClass} placeholder="INT" />
+                <input value={spellcastingAbility} onChange={(e) => setSpellcastingAbility(e.target.value)} className={inputClass} placeholder="ИНТ" />
               ) : (
                 <div className="font-bold">{spellcastingAbility}</div>
               )}

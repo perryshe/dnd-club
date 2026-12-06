@@ -7,7 +7,12 @@ export function formatMod(v: number): string {
 }
 
 export const ABILITY_NAMES: Record<string, string> = {
-  str: "STR", dex: "DEX", con: "CON", int: "INT", wis: "WIS", cha: "CHA",
+  str: "СИЛ", dex: "ЛВК", con: "ВЫН", int: "ИНТ", wis: "МДР", cha: "ХАР",
+}
+
+export const ABILITY_FULL_NAMES: Record<string, string> = {
+  str: "Сила", dex: "Ловкость", con: "Выносливость",
+  int: "Интеллект", wis: "Мудрость", cha: "Харизма",
 }
 
 export const SKILL_LABELS: Record<string, string> = {
@@ -42,5 +47,3 @@ export function computeSkillTotal(
 export const ABILITY_KEYS = ["str", "dex", "con", "int", "wis", "cha"] as const
 
 export const SKILL_KEYS = Object.keys(SKILL_LABELS)
-
-// deploy-smoke-test: touch to verify per-container rebuild (dnd-club only)
