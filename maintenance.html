@@ -2,11 +2,12 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#04060b">
 <title>d21 Club — обновление системы</title>
 <link rel="icon" href="/favicon.ico">
 <meta name="build-start" content="TIMESTAMP">
+<meta name="eta-minutes" content="__ETA_MINUTES__">
 <style>
   :root {
     --bg: #04060b;
@@ -20,19 +21,20 @@
   }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { height: 100%; }
+  html { height: 100%; }
 
   body {
     font-family: "SF Mono", "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
     background: var(--bg);
     color: var(--ink);
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
     padding: 24px;
+    padding-top: calc(24px + env(safe-area-inset-top));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
     overflow-x: hidden;
-    overflow-y: auto;
     position: relative;
   }
 
@@ -66,6 +68,7 @@
     z-index: 2;
     width: 100%;
     max-width: 480px;
+    margin: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -251,10 +254,39 @@
     text-transform: uppercase;
   }
 
-  @media (max-width: 420px) {
-    body { padding: 18px; }
-    .hud-top { font-size: 0.52rem; letter-spacing: 0.14em; }
-    .ring { margin-top: 28px; }
+  @media (max-width: 480px) {
+    body {
+      padding: 16px;
+      padding-top: calc(16px + env(safe-area-inset-top));
+      padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    }
+    .hud-top { gap: 6px; font-size: 0.54rem; letter-spacing: 0.08em; }
+    .hud-top .clock { letter-spacing: 0.04em; }
+    .ring {
+      width: clamp(150px, 46vw, 196px);
+      margin: 22px auto 18px;
+    }
+    .time { font-size: clamp(1.9rem, 8.5vw, 2.5rem); }
+    .ring-label { font-size: 0.54rem; letter-spacing: 0.22em; }
+    h1 { font-size: 1.02rem; }
+    .sub {
+      font-size: 0.8rem;
+      line-height: 1.55;
+      margin-top: 8px;
+      padding: 0 2px;
+      overflow-wrap: anywhere;
+    }
+    .meta { gap: 6px; margin: 16px 0 18px; }
+    .chip { font-size: 0.56rem; padding: 5px 9px; letter-spacing: 0.08em; }
+    .btn { padding: 11px 22px; font-size: 0.64rem; letter-spacing: 0.1em; }
+    .footer { margin-top: 18px; font-size: 0.52rem; letter-spacing: 0.2em; }
+  }
+
+  @media (max-height: 620px) {
+    .ring { width: clamp(132px, 38vh, 168px); margin: 14px auto 12px; }
+    .sub { margin-top: 6px; }
+    .meta { margin: 12px 0 14px; }
+    .footer { margin-top: 12px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -284,7 +316,7 @@
 
   <div class="meta">
     <span class="chip">HTTP 503</span>
-    <span class="chip">ETA ~16 MIN</span>
+    <span class="chip">ETA ~__ETA_MINUTES__ MIN</span>
     <span class="chip accent" id="pct">0%</span>
   </div>
 
@@ -298,7 +330,10 @@
 
 <script>
 (function () {
-  var TOTAL = 16 * 60;
+  var etaMeta = document.querySelector('meta[name="eta-minutes"]');
+  var etaMinutes = parseInt(etaMeta ? etaMeta.getAttribute('content') : '16', 10);
+  if (isNaN(etaMinutes) || etaMinutes <= 0) etaMinutes = 16;
+  var TOTAL = etaMinutes * 60;
   var meta = document.querySelector('meta[name="build-start"]');
   var buildStart = parseInt(meta.getAttribute('content'), 10);
   if (isNaN(buildStart)) buildStart = Math.floor(Date.now() / 1000);
@@ -311,6 +346,17 @@
   var reloadKey = 'd21-maint-reload-' + buildStart;
 
   function pad(n) { return String(n).padStart(2, '0'); }
+
+  // Пока сервис в обслуживании, nginx отдаёт заголовок X-Maintenance.
+  // Как только он пропал — сервис поднялся, перезагружаем страницу, не дожидаясь ETA.
+  function probe() {
+    if (document.hidden) return;
+    fetch(location.pathname + location.search, { method: 'HEAD', cache: 'no-store' })
+      .then(function (r) {
+        if (!r.headers.get('X-Maintenance')) location.reload();
+      })
+      .catch(function () {});
+  }
 
   function updateClock() {
     var d = new Date();
@@ -346,7 +392,13 @@
 
   updateClock();
   tick();
-  setInterval(function () { updateClock(); tick(); }, 1000);
+  var probeTicks = 0;
+  setInterval(function () {
+    updateClock();
+    tick();
+    probeTicks++;
+    if (probeTicks % 15 === 0) probe();
+  }, 1000);
 })();
 </script>
 </body>

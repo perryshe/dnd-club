@@ -8,7 +8,9 @@ T21_FLAG="/usr/share/nginx/html/t21.maintenance"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 render_maintenance() {
-  sed "s/TIMESTAMP/$(date +%s)/" "$PROJECT_DIR/maintenance.html" | sudo tee "$MAINT_HTML" > /dev/null
+  local minutes="${1:-16}"
+  sed -e "s/TIMESTAMP/$(date +%s)/" -e "s/__ETA_MINUTES__/$minutes/" \
+    "$PROJECT_DIR/maintenance.html" | sudo tee "$MAINT_HTML" > /dev/null
 }
 
 case "${1:-status}" in
@@ -47,7 +49,8 @@ server {
 
     location / {
         try_files /maintenance.html =503;
-        add_header Retry-After "600";
+        add_header Retry-After "600" always;
+        add_header X-Maintenance "full" always;
     }
 }
 NGINX
@@ -71,7 +74,7 @@ NGINX
     ;;
 
   t21-on)
-    render_maintenance
+    render_maintenance 3
     sudo touch "$T21_FLAG"
     echo "Maintenance mode ON for /t21/ (main site stays up)"
     ;;
