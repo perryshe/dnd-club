@@ -7,6 +7,7 @@ import { ArrowLeft, Trash2, Pencil, ArrowRightLeft, FileDown } from "lucide-reac
 import { deleteCharacter, transferCharacter } from "@/lib/character-actions"
 import { abilityModifier, formatMod, ABILITY_NAMES, ABILITY_FULL_NAMES, SKILL_LABELS, SKILL_ABILITY } from "@/lib/character-utils"
 import MobileCharacterSheet from "@/components/character-sheet-mobile"
+import CollapsibleCard from "@/components/collapsible-card"
 
 export default async function CharacterSheet({
   characterId,
@@ -180,10 +181,9 @@ export default async function CharacterSheet({
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-6">
+        <div className="grid lg:grid-cols-2 gap-6 items-start">
           <div className="space-y-6">
-            <div className={sectionCard}>
-              <h2 className="text-lg font-bold mb-4 text-amber-400">Характеристики</h2>
+            <CollapsibleCard title="Характеристики" className={sectionCard}>
               <div className="space-y-2">
                 {["str", "dex", "con", "int", "wis", "cha"].map((key) => {
                   const score = stats[key] ?? 10
@@ -197,10 +197,9 @@ export default async function CharacterSheet({
                   )
                 })}
               </div>
-            </div>
+            </CollapsibleCard>
 
-            <div className={sectionCard}>
-              <h2 className="text-lg font-bold mb-4 text-amber-400">Спасброски</h2>
+            <CollapsibleCard title="Спасброски" className={sectionCard}>
               <div className="space-y-1">
                 {["str", "dex", "con", "int", "wis", "cha"].map((key) => {
                   const score = stats[key] ?? 10
@@ -220,10 +219,9 @@ export default async function CharacterSheet({
                   )
                 })}
               </div>
-            </div>
+            </CollapsibleCard>
 
-            <div className={sectionCard}>
-              <h2 className="text-lg font-bold mb-4 text-amber-400">Навыки</h2>
+            <CollapsibleCard title="Навыки" className={sectionCard}>
               <div className="space-y-1">
                 {Object.entries(SKILL_LABELS).map(([key, label]) => {
                   const score = stats[SKILL_ABILITY[key]] ?? 10
@@ -247,12 +245,11 @@ export default async function CharacterSheet({
                 <span className="text-sm text-slate-400">Пассивная Внимательность: </span>
                 <span className="font-bold text-amber-400">{sheet?.passivePerception ?? (10 + abilityModifier(stats.wis ?? 10))}</span>
               </div>
-            </div>
+            </CollapsibleCard>
           </div>
 
           <div className="space-y-6">
-            <div className={sectionCard}>
-              <h2 className="text-lg font-bold mb-4 text-amber-400">Боевые х-ки</h2>
+            <CollapsibleCard title="Боевые х-ки" className={sectionCard}>
               <div className="space-y-2">
                 <div className="flex justify-between"><span className="text-slate-400">HP</span><span className={character.hp >= character.maxHp ? "font-bold text-green-400" : character.hp <= character.maxHp * 0.3 ? "font-bold text-red-400" : "font-bold text-yellow-400"}>{character.hp} / {character.maxHp}</span></div>
                 <div className="flex justify-between"><span className="text-slate-400">Временные HP</span><span className="font-bold">{character.tempHp || 0}</span></div>
@@ -261,19 +258,17 @@ export default async function CharacterSheet({
                 <div className="flex justify-between"><span className="text-slate-400">Вдохновение</span><span className="font-bold">{character.inspiration ? "✓ Есть" : "—"}</span></div>
                 {character.alignment && <div className="flex justify-between"><span className="text-slate-400">Мировоззрение</span><span className="font-bold">{character.alignment}</span></div>}
               </div>
-            </div>
+            </CollapsibleCard>
 
-            <div className={sectionCard}>
-              <h2 className="text-lg font-bold mb-4 text-amber-400">Спасброски от смерти</h2>
+            <CollapsibleCard title="Спасброски от смерти" className={sectionCard}>
               <div className="flex gap-8">
                 <div><span className="text-sm text-slate-400">Успехи: </span>{[0, 1, 2].map((i) => (<span key={i} className={`inline-block w-5 h-5 rounded-full mx-1 ${i < (sheet?.deathSaveSuccesses ?? 0) ? "bg-green-600" : "border border-slate-600"}`} />))}</div>
                 <div><span className="text-sm text-slate-400">Провалы: </span>{[0, 1, 2].map((i) => (<span key={i} className={`inline-block w-5 h-5 rounded-full mx-1 ${i < (sheet?.deathSaveFailures ?? 0) ? "bg-red-600" : "border border-slate-600"}`} />))}</div>
               </div>
-            </div>
+            </CollapsibleCard>
 
             {attacks.length > 0 && (
-              <div className={sectionCard}>
-                <h2 className="text-lg font-bold mb-4 text-amber-400">Атаки</h2>
+              <CollapsibleCard title="Атаки" className={sectionCard}>
                 <div className="space-y-2">
                   {attacks.map((atk, i) => (
                     <div key={i} className="flex justify-between items-center p-2 bg-slate-900/50 rounded-lg">
@@ -282,19 +277,17 @@ export default async function CharacterSheet({
                     </div>
                   ))}
                 </div>
-              </div>
+              </CollapsibleCard>
             )}
 
             {(sheet?.featuresAndTraits) && (
-              <div className={sectionCard}>
-                <h2 className="text-lg font-bold mb-4 text-amber-400">Особенности и черты</h2>
+              <CollapsibleCard title="Особенности и черты" className={sectionCard}>
                 <p className="text-slate-300 whitespace-pre-wrap">{sheet.featuresAndTraits}</p>
-              </div>
+              </CollapsibleCard>
             )}
 
             {Object.keys(spells).length > 0 && (
-              <div className={sectionCard}>
-                <h2 className="text-lg font-bold mb-4 text-amber-400">Магия</h2>
+              <CollapsibleCard title="Магия" className={sectionCard}>
                 {sheet?.spellcastingAbility && (
                   <div className="grid grid-cols-3 gap-2 mb-4 text-sm">
                     <div><span className="text-slate-400">Х-ка: </span>{sheet.spellcastingAbility}</div>
@@ -312,13 +305,12 @@ export default async function CharacterSheet({
                     )
                   ))}
                 </div>
-              </div>
+              </CollapsibleCard>
             )}
           </div>
 
-          <div className="space-y-6">
-            <div className={sectionCard}>
-              <h2 className="text-lg font-bold mb-4 text-amber-400">Характер</h2>
+          <div className="grid gap-6 lg:grid-cols-2 lg:col-span-2 items-start">
+            <CollapsibleCard title="Характер" className={sectionCard}>
               <div className="space-y-4">
                 {sheet?.personalityTraits && <div><h3 className="text-xs font-semibold text-slate-500 uppercase">Черты характера</h3><p className="text-sm text-slate-300 whitespace-pre-wrap">{sheet.personalityTraits}</p></div>}
                 {sheet?.ideals && <div><h3 className="text-xs font-semibold text-slate-500 uppercase">Идеалы</h3><p className="text-sm text-slate-300 whitespace-pre-wrap">{sheet.ideals}</p></div>}
@@ -326,27 +318,24 @@ export default async function CharacterSheet({
                 {sheet?.flaws && <div><h3 className="text-xs font-semibold text-slate-500 uppercase">Слабости</h3><p className="text-sm text-slate-300 whitespace-pre-wrap">{sheet.flaws}</p></div>}
                 {!sheet?.personalityTraits && !sheet?.ideals && !sheet?.bonds && !sheet?.flaws && <p className="text-slate-500 text-sm">Не указано</p>}
               </div>
-            </div>
+            </CollapsibleCard>
 
-            <div className={sectionCard}>
-              <h2 className="text-lg font-bold mb-4 text-amber-400">Снаряжение</h2>
+            <CollapsibleCard title="Снаряжение" className={sectionCard}>
               {equipment.length > 0 ? (
                 <ul className="list-disc list-inside text-sm text-slate-300 space-y-1">{equipment.map((item, i) => <li key={i}>{item}</li>)}</ul>
               ) : <p className="text-slate-500 text-sm">Нет снаряжения</p>}
-            </div>
+            </CollapsibleCard>
 
             {character.backstory && (
-              <div className={sectionCard}>
-                <h2 className="text-lg font-bold mb-4 text-amber-400">Предыстория</h2>
+              <CollapsibleCard title="Предыстория" className={sectionCard}>
                 <p className="text-slate-300 whitespace-pre-wrap text-sm">{character.backstory}</p>
-              </div>
+              </CollapsibleCard>
             )}
 
             {character.notes && (
-              <div className={sectionCard}>
-                <h2 className="text-lg font-bold mb-4 text-amber-400">Заметки</h2>
+              <CollapsibleCard title="Заметки" className={sectionCard}>
                 <p className="text-slate-300 whitespace-pre-wrap text-sm">{character.notes}</p>
-              </div>
+              </CollapsibleCard>
             )}
           </div>
         </div>

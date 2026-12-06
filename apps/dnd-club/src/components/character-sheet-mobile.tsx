@@ -218,12 +218,13 @@ export default function MobileCharacterSheet(props: Props) {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
-  function Section({ title, defaultOpen = true, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
+  function Section({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
     const isOpen = openSections[title] ?? defaultOpen;
     return (
       <div className={sectionClass}>
         <button
           onClick={() => toggleSection(title)}
+          aria-expanded={isOpen}
           className="w-full flex items-center justify-between text-base font-bold text-amber-400 mb-0 bg-transparent border-none cursor-pointer"
         >
           <span>{title}</span>
@@ -689,8 +690,14 @@ export default function MobileCharacterSheet(props: Props) {
           <div className="flex-1 min-w-0">
             <h1 className="text-base font-bold truncate">{character.name}</h1>
             <p className="text-xs text-slate-400 truncate">
-              {character.race} {character.class} &bull; Lv.{character.level}
+              {character.race} {character.class} &bull; Lv.{level}
             </p>
+            <div className="mt-0.5 flex items-center gap-3 text-xs font-mono">
+              <span className={hp >= maxHp ? "text-green-400" : hp <= maxHp * 0.3 ? "text-red-400" : "text-yellow-400"}>
+                HP {hp}/{maxHp}
+              </span>
+              <span className="text-cyan-400">КД {ac}</span>
+            </div>
           </div>
           <div className="flex items-center gap-2 shrink-0 ml-2">
             {canEdit && (
