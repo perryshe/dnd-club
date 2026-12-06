@@ -139,7 +139,7 @@ export default function SummaryTable({
               {campaigns.map((campaign) => (
                 <tr key={campaign.id} className="hover:bg-slate-800/50">
                   <td className={`${cellClass} font-semibold text-amber-100`}>{campaign.name}</td>
-                  <td className={cellClass}>{campaign.kind === "oneshot" ? "Ваншот" : "Кампания"}</td>
+                  <td className={cellClass}>{campaign.kind === "oneshot" ? "Вылазка" : "Кампания"}</td>
                   <td className={cellClass}>{campaign.heroes}</td>
                   <td className={cellClass}>{campaign.sessions}</td>
                   <td className={cellClass}>{campaign.xp}</td>

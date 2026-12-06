@@ -19,7 +19,7 @@ export default async function NewOneShotPage() {
         <div className="flex items-center gap-3">
           <ScrollText className="text-amber-400" size={30} />
           <div>
-            <h1 className="text-3xl font-bold">Новый ваншот</h1>
+            <h1 className="text-3xl font-bold">Новая вылазка</h1>
             <p className="text-slate-400 mt-1">
               Короткая кампания на один вечер. Заявка уйдёт админу на одобрение.
             </p>

@@ -70,7 +70,7 @@ async function requireAdmin() {
   return session
 }
 
-/** Заявка на ваншот. Появляется в списке сразу, но играть можно после одобрения. */
+/** Заявка на вылазку. Появляется в списке сразу, но играть можно после одобрения. */
 export async function requestOneShot(formData: FormData) {
   const session = await requireRegistered()
   const name = ((formData.get("name") as string) || "").trim()
@@ -113,15 +113,15 @@ export async function rejectOneShot(campaignId: string) {
 export async function deleteOneShot(campaignId: string) {
   const session = await requireAdmin()
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } })
-  if (!campaign) throw new Error("Ваншот не найден")
-  if (campaign.kind !== "oneshot") throw new Error("Это не ваншот")
+  if (!campaign) throw new Error("Вылазка не найдена")
+  if (campaign.kind !== "oneshot") throw new Error("Это не вылазка")
   await prisma.campaign.delete({ where: { id: campaignId } })
   revalidatePath("/")
   revalidatePath("/admin")
 }
 
 /**
- * Редактирование информации о ваншоте: название, описание, картинка.
+ * Редактирование информации о вылазке: название, описание, картинка.
  * Доступно админам и автору заявки.
  */
 export async function updateOneShot(campaignId: string, formData: FormData) {
@@ -129,7 +129,7 @@ export async function updateOneShot(campaignId: string, formData: FormData) {
   if (!session?.user?.id) throw new Error("Не авторизован")
 
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } })
-  if (!campaign || campaign.kind !== "oneshot") throw new Error("Ваншот не найден")
+  if (!campaign || campaign.kind !== "oneshot") throw new Error("Вылазка не найдена")
 
   const isAdmin = session.user.role === "admin" || session.user.role === "sadmin"
   const isAuthor = session.user.id === campaign.createdById
@@ -158,7 +158,40 @@ export async function updateOneShot(campaignId: string, formData: FormData) {
 }
 
 /**
- * Копирование героя в другую кампанию (обычную или ваншот).
+ * Передача управления вылазкой другому участнику.
+ * Доступно только супер-администратору: он может назначить нового автора.
+ */
+export async function transferOneShot(campaignId: string, formData: FormData) {
+  const session = await auth()
+  if (session?.user?.role !== "sadmin") throw new Error("Только для супер-администратора")
+
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } })
+  if (!campaign || campaign.kind !== "oneshot") throw new Error("Вылазка не найдена")
+
+  const targetId = ((formData.get("userId") as string) || "").trim()
+  if (!targetId) throw new Error("Выберите участника")
+
+  const target = await prisma.user.findUnique({
+    where: { id: targetId },
+    select: { id: true, role: true },
+  })
+  if (!target) throw new Error("Участник не найден")
+  if (target.role === "pending") throw new Error("Участник ещё не подтверждён")
+
+  if (target.id !== campaign.createdById) {
+    await prisma.campaign.update({
+      where: { id: campaign.id },
+      data: { createdById: target.id },
+    })
+  }
+
+  revalidatePath("/")
+  revalidatePath(`/${campaign.slug}`)
+  revalidatePath("/admin")
+}
+
+/**
+ * Копирование героя в другую кампанию (обычную или вылазку).
  * Это отдельное действие, исходный герой остаётся на месте.
  */
 export async function copyCharacterToCampaign(characterId: string, formData: FormData) {
@@ -181,7 +214,7 @@ export async function copyCharacterToCampaign(characterId: string, formData: For
   if (!target) throw new Error("Кампания не найдена")
   if (target.id === character.campaignId) throw new Error("Выберите другую кампанию")
   if (target.kind === "oneshot" && target.status !== "approved") {
-    throw new Error("Ваншот ещё не одобрен")
+    throw new Error("Вылазка ещё не одобрена")
   }
   if (target.kind === "campaign" && target.status !== "approved") {
     throw new Error("Кампания недоступна")

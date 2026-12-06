@@ -11,18 +11,30 @@ import ReportsSection from "@/components/reports-section"
 import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
-import { updateOneShot } from "@/lib/oneshot-actions"
+import { updateOneShot, transferOneShot } from "@/lib/oneshot-actions"
 
 export default async function OneShotPage({ params }: { params: { slug: string } }) {
   const session = await auth()
-  const campaign = await prisma.campaign.findUnique({ where: { slug: params.slug } })
+  const campaign = await prisma.campaign.findUnique({
+    where: { slug: params.slug },
+    include: { createdBy: { select: { name: true } } },
+  })
   if (!campaign || campaign.kind !== "oneshot") notFound()
 
   const isAdmin = session?.user?.role === "admin" || session?.user?.role === "sadmin"
+  const isSAdmin = session?.user?.role === "sadmin"
   const isApproved = !!session?.user && session.user.role !== "pending"
   const isAuthor = session?.user?.id === campaign.createdById
   const canView = campaign.status === "approved" || isAdmin || isAuthor
   if (!canView) notFound()
+
+  const managers = isSAdmin
+    ? await prisma.user.findMany({
+        where: { role: { not: "pending" } },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, schoolNick: true, role: true },
+      })
+    : []
 
   const [characters, maps, statuses, gallery, rules] = await Promise.all([
     prisma.character.findMany({
@@ -163,7 +175,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
             {(isAdmin || isAuthor) && (
               <details className="mt-4 rounded-xl border border-slate-700 bg-slate-900/70">
                 <summary className="cursor-pointer list-none p-3 text-sm text-amber-200 [&::-webkit-details-marker]:hidden">
-                  ✎ Редактировать ваншот
+                  ✎ Редактировать вылазку
                 </summary>
                 <form
                   action={updateOneShot.bind(null, campaign.id)}
@@ -201,6 +213,50 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                   </label>
                   <button className="rounded-lg bg-amber-700 px-4 py-2 text-sm transition hover:bg-amber-600">
                     Сохранить
+                  </button>
+                </form>
+              </details>
+            )}
+
+            {isSAdmin && (
+              <details className="mt-4 rounded-xl border border-purple-800/50 bg-slate-900/70">
+                <summary className="cursor-pointer list-none p-3 text-sm text-purple-200 [&::-webkit-details-marker]:hidden">
+                  ⇄ Передать управление
+                </summary>
+                <form
+                  action={transferOneShot.bind(null, campaign.id)}
+                  className="space-y-3 border-t border-slate-700 p-4"
+                >
+                  <p className="text-xs text-slate-400">
+                    Сейчас управляет:{" "}
+                    <span className="text-slate-200">{campaign.createdBy?.name || "—"}</span>
+                  </p>
+                  <label className="block text-xs text-slate-400">
+                    Новый управляющий
+                    <select
+                      name="userId"
+                      required
+                      defaultValue={campaign.createdById ?? ""}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-purple-500"
+                    >
+                      <option value="" disabled>
+                        Выберите участника
+                      </option>
+                      {managers.map((user) => (
+                        <option key={user.id} value={user.id}>
+                          {user.name}
+                          {user.schoolNick ? ` (${user.schoolNick})` : ""} ·{" "}
+                          {user.role === "sadmin"
+                            ? "садмин"
+                            : user.role === "admin"
+                              ? "админ"
+                              : "участник"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button className="rounded-lg bg-purple-700 px-4 py-2 text-sm transition hover:bg-purple-600">
+                    Передать управление
                   </button>
                 </form>
               </details>

@@ -127,7 +127,7 @@ export default async function AdminPage() {
         </section>
 
         <section className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-8">
-          <h2 className="text-xl font-bold mb-4">Заявки на ваншоты</h2>
+          <h2 className="text-xl font-bold mb-4">Заявки на вылазки</h2>
           {pendingOneShots.length === 0 ? (
             <p className="text-sm text-slate-400">Новых заявок нет.</p>
           ) : (
@@ -167,9 +167,9 @@ export default async function AdminPage() {
         </section>
 
         <section className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-8">
-          <h2 className="text-xl font-bold mb-4">Все ваншоты</h2>
+          <h2 className="text-xl font-bold mb-4">Все вылазки</h2>
           {oneShots.length === 0 ? (
-            <p className="text-sm text-slate-400">Ваншотов пока нет.</p>
+            <p className="text-sm text-slate-400">Вылазок пока нет.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

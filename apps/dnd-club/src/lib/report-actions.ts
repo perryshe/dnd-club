@@ -36,7 +36,7 @@ export async function createSessionReport(campaignSlug: string, formData: FormDa
   const isAdmin = session.user.role === "admin" || session.user.role === "sadmin"
   const isAuthor = session.user.id === campaign.createdById
   if (campaign.kind === "oneshot" && campaign.status !== "approved" && !isAdmin && !isAuthor) {
-    throw new Error("Ваншот ещё не одобрен")
+    throw new Error("Вылазка ещё не одобрена")
   }
 
   const characterId = String(formData.get("characterId") || "")

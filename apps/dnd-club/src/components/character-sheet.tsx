@@ -202,7 +202,7 @@ export default async function CharacterSheet({
                 <option value="" disabled>Выберите кампанию</option>
                 {copyTargets.map((target) => (
                   <option key={target.id} value={target.id}>
-                    {target.name}{target.kind === "oneshot" ? " (ваншот)" : ""}
+                    {target.name}{target.kind === "oneshot" ? " (вылазка)" : ""}
                   </option>
                 ))}
               </select>

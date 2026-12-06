@@ -39,7 +39,7 @@ export async function createCharacter(slug: string, formData: FormData) {
     !isAdmin &&
     campaign.createdById !== session.user.id
   ) {
-    throw new Error("Ваншот ещё не одобрен")
+    throw new Error("Вылазка ещё не одобрена")
   }
 
   const count = await prisma.character.count({

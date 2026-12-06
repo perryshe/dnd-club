@@ -12,7 +12,7 @@ export type OneShotItem = {
 }
 
 /**
- * Отдельный сворачиваемый список коротких кампаний (ваншотов).
+ * Отдельный сворачиваемый список коротких кампаний (вылазок).
  * В свёрнутом виде видно только «Всего кампаний проведено: N».
  */
 export default function OneShotSection({
@@ -32,9 +32,9 @@ export default function OneShotSection({
             <ScrollText size={20} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-lg font-bold text-amber-100">Ваншоты</span>
+            <span className="block text-lg font-bold text-amber-100">Вылазки</span>
             <span className="block text-sm text-slate-400">
-              Всего кампаний проведено: <span className="font-mono font-semibold text-amber-300">{played}</span>
+              Всего вылазок: <span className="font-mono font-semibold text-amber-300">{played}</span>
             </span>
           </span>
           <span className="text-slate-400 transition-transform duration-200 group-open:rotate-180" aria-hidden="true">
@@ -44,7 +44,7 @@ export default function OneShotSection({
 
         <div className="border-t border-slate-700/60 p-4 sm:p-5">
           {items.length === 0 ? (
-            <p className="text-sm text-slate-400">Пока ни одного ваншота. Можно добавить первый.</p>
+            <p className="text-sm text-slate-400">Пока ни одной вылазки. Можно добавить первую.</p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {items.map((item) => {
@@ -94,7 +94,7 @@ export default function OneShotSection({
                 className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-700 to-amber-800 px-4 py-2 text-sm transition hover:from-amber-600 hover:to-amber-700"
               >
                 <Plus size={16} />
-                Добавить ваншот
+                Добавить вылазку
               </Link>
               <p className="mt-2 text-xs text-slate-500">
                 Новая заявка появится в списке сразу и станет доступна после одобрения админом.
