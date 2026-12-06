@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { createCharacter, updateCharacter } from "@/lib/character-actions"
 import { abilityModifier } from "@/lib/character-utils"
+import NumberField from "@/components/number-field"
 
 const ABILITIES = [
   { label: "СИЛ", name: "str" },
@@ -206,13 +207,12 @@ export default function CharacterForm({
           {ABILITIES.map((s) => (
             <div key={s.name} className="text-center">
               <label className="text-xs text-slate-500 block mb-1 font-semibold">{s.label}</label>
-              <input
+              <NumberField
                 name={s.name}
-                type="number"
                 min={1}
                 max={30}
                 value={abilityScores[s.name]}
-                onChange={(e) => updateAbility(s.name, Number(e.target.value))}
+                onValueChange={(v) => updateAbility(s.name, v)}
                 className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-center text-lg font-bold focus:border-amber-400 outline-none"
               />
               <span className="text-sm text-slate-400">
@@ -253,12 +253,12 @@ export default function CharacterForm({
           </div>
           <div>
             <label className={labelClass}>Бонус мастерства</label>
-            <input
+            <NumberField
               name="proficiencyBonus"
-              type="number"
               min={1}
+              max={6}
               value={proficiencyBonus}
-              onChange={(e) => setProficiencyBonus(Number(e.target.value))}
+              onValueChange={setProficiencyBonus}
               className={inputClass}
             />
           </div>

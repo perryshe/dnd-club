@@ -24,15 +24,22 @@ export async function createCharacter(slug: string, formData: FormData) {
   })
   if (count >= 3) throw new Error("Не более 3 персонажей на аккаунт в одной кампании")
 
-  const getNum = (name: string, def = 0) => Number(formData.get(name)) || def
+  const getNum = (name: string, def = 0, min?: number, max?: number) => {
+    const raw = formData.get(name)
+    const parsed = Number(raw)
+    let value = raw === null || String(raw).trim() === "" || !Number.isFinite(parsed) ? def : parsed
+    if (min !== undefined) value = Math.max(min, value)
+    if (max !== undefined) value = Math.min(max, value)
+    return value
+  }
   const getStr = (name: string, def = "") => (formData.get(name) as string) || def
 
-  const str = getNum("str", 10)
-  const dex = getNum("dex", 10)
-  const con = getNum("con", 10)
-  const int = getNum("int", 10)
-  const wis = getNum("wis", 10)
-  const cha = getNum("cha", 10)
+  const str = getNum("str", 10, 1, 30)
+  const dex = getNum("dex", 10, 1, 30)
+  const con = getNum("con", 10, 1, 30)
+  const int = getNum("int", 10, 1, 30)
+  const wis = getNum("wis", 10, 1, 30)
+  const cha = getNum("cha", 10, 1, 30)
 
   const stats = { str, dex, con, int, wis, cha }
 
@@ -52,10 +59,10 @@ export async function createCharacter(slug: string, formData: FormData) {
     bonds: getStr("bonds"),
     flaws: getStr("flaws"),
     spellcastingAbility: getStr("spellcastingAbility"),
-    spellSaveDc: getNum("spellSaveDc"),
+    spellSaveDc: getNum("spellSaveDc", 0, 0),
     spellAttackBonus: getNum("spellAttackBonus"),
-    deathSaveSuccesses: getNum("deathSaveSuccesses"),
-    deathSaveFailures: getNum("deathSaveFailures"),
+    deathSaveSuccesses: getNum("deathSaveSuccesses", 0, 0, 2),
+    deathSaveFailures: getNum("deathSaveFailures", 0, 0, 2),
     passivePerception: getNum("passivePerception", 10 + abilityModifier(wis)),
   }
 
@@ -68,21 +75,21 @@ export async function createCharacter(slug: string, formData: FormData) {
       name: getStr("name"),
       race: getStr("race"),
       class: getStr("class"),
-      level: getNum("level", 1),
+      level: getNum("level", 1, 1),
       background: getStr("background"),
       alignment: getStr("alignment"),
-      experiencePoints: getNum("experiencePoints"),
+      experiencePoints: getNum("experiencePoints", 0, 0),
       avatarUrl,
-      hp: getNum("hp", 10),
-      maxHp: getNum("maxHp", 10),
-      tempHp: getNum("tempHp"),
-      ac: getNum("ac", 10),
+      hp: getNum("hp", 10, 0),
+      maxHp: getNum("maxHp", 10, 1),
+      tempHp: getNum("tempHp", 0, 0),
+      ac: getNum("ac", 10, 1),
       initiative: getNum("initiative"),
-      speed: getNum("speed", 30),
-      proficiencyBonus: getNum("proficiencyBonus", 2),
+      speed: getNum("speed", 30, 0),
+      proficiencyBonus: getNum("proficiencyBonus", 2, 1),
       inspiration: formData.get("inspiration") === "on",
       hitDice: getStr("hitDice", "d10"),
-      hitDiceTotal: getNum("hitDiceTotal", 1),
+      hitDiceTotal: getNum("hitDiceTotal", 1, 1),
       stats,
       sheet,
       equipment: getStr("equipment"),
@@ -108,15 +115,22 @@ export async function updateCharacter(characterId: string, formData: FormData) {
   const isOwner = character.userId === session.user.id
   if (!isAdmin && !isOwner) throw new Error("Нет доступа")
 
-  const getNum = (name: string, def = 0) => Number(formData.get(name)) || def
+  const getNum = (name: string, def = 0, min?: number, max?: number) => {
+    const raw = formData.get(name)
+    const parsed = Number(raw)
+    let value = raw === null || String(raw).trim() === "" || !Number.isFinite(parsed) ? def : parsed
+    if (min !== undefined) value = Math.max(min, value)
+    if (max !== undefined) value = Math.min(max, value)
+    return value
+  }
   const getStr = (name: string, def = "") => (formData.get(name) as string) || def
 
-  const str = getNum("str", 10)
-  const dex = getNum("dex", 10)
-  const con = getNum("con", 10)
-  const int = getNum("int", 10)
-  const wis = getNum("wis", 10)
-  const cha = getNum("cha", 10)
+  const str = getNum("str", 10, 1, 30)
+  const dex = getNum("dex", 10, 1, 30)
+  const con = getNum("con", 10, 1, 30)
+  const int = getNum("int", 10, 1, 30)
+  const wis = getNum("wis", 10, 1, 30)
+  const cha = getNum("cha", 10, 1, 30)
 
   const stats = { str, dex, con, int, wis, cha }
 
@@ -136,10 +150,10 @@ export async function updateCharacter(characterId: string, formData: FormData) {
     bonds: getStr("bonds"),
     flaws: getStr("flaws"),
     spellcastingAbility: getStr("spellcastingAbility"),
-    spellSaveDc: getNum("spellSaveDc"),
+    spellSaveDc: getNum("spellSaveDc", 0, 0),
     spellAttackBonus: getNum("spellAttackBonus"),
-    deathSaveSuccesses: getNum("deathSaveSuccesses"),
-    deathSaveFailures: getNum("deathSaveFailures"),
+    deathSaveSuccesses: getNum("deathSaveSuccesses", 0, 0, 2),
+    deathSaveFailures: getNum("deathSaveFailures", 0, 0, 2),
     passivePerception: getNum("passivePerception", 10 + abilityModifier(wis)),
   }
 
@@ -151,21 +165,21 @@ export async function updateCharacter(characterId: string, formData: FormData) {
       name: getStr("name"),
       race: getStr("race"),
       class: getStr("class"),
-      level: getNum("level", 1),
+      level: getNum("level", 1, 1),
       background: getStr("background"),
       alignment: getStr("alignment"),
-      experiencePoints: getNum("experiencePoints"),
+      experiencePoints: getNum("experiencePoints", 0, 0),
       ...(avatarUrl ? { avatarUrl } : {}),
-      hp: getNum("hp", 10),
-      maxHp: getNum("maxHp", 10),
-      tempHp: getNum("tempHp"),
-      ac: getNum("ac", 10),
+      hp: getNum("hp", 10, 0),
+      maxHp: getNum("maxHp", 10, 1),
+      tempHp: getNum("tempHp", 0, 0),
+      ac: getNum("ac", 10, 1),
       initiative: getNum("initiative"),
-      speed: getNum("speed", 30),
-      proficiencyBonus: getNum("proficiencyBonus", 2),
+      speed: getNum("speed", 30, 0),
+      proficiencyBonus: getNum("proficiencyBonus", 2, 1),
       inspiration: formData.get("inspiration") === "on",
       hitDice: getStr("hitDice", "d10"),
-      hitDiceTotal: getNum("hitDiceTotal", 1),
+      hitDiceTotal: getNum("hitDiceTotal", 1, 1),
       stats,
       sheet,
       equipment: getStr("equipment"),

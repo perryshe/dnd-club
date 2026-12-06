@@ -16,6 +16,7 @@ import {
   SKILL_KEYS,
   ABILITY_KEYS,
 } from "@/lib/character-utils";
+import NumberField from "@/components/number-field";
 
 type Tab = "stats" | "combat" | "spells" | "details";
 
@@ -266,7 +267,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Уровень</label>
               {canEdit ? (
-                <input type="number" min={1} value={level} onChange={(e) => setLevel(Number(e.target.value) || 1)} className={inputClass} />
+                <NumberField min={1} value={level} onValueChange={setLevel} className={inputClass} />
               ) : (
                 <div className="font-bold">{level}</div>
               )}
@@ -290,7 +291,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Опыт</label>
               {canEdit ? (
-                <input type="number" min={0} value={xp} onChange={(e) => setXp(Number(e.target.value) || 0)} className={inputClass} />
+                <NumberField min={0} value={xp} onValueChange={setXp} className={inputClass} />
               ) : (
                 <div className="font-bold">{xp}</div>
               )}
@@ -307,12 +308,11 @@ export default function MobileCharacterSheet(props: Props) {
                 <div key={key} className="flex items-center gap-2 bg-slate-900/50 rounded-lg p-2">
                   <span className="font-semibold text-slate-300 w-10 text-sm">{ABILITY_NAMES[key]}</span>
                   {canEdit ? (
-                    <input
-                      type="number"
+                    <NumberField
                       min={1}
                       max={30}
                       value={score}
-                      onChange={(e) => setStats((s) => ({ ...s, [key]: Number(e.target.value) || 10 }))}
+                      onValueChange={(v) => setStats((s) => ({ ...s, [key]: v }))}
                       className="w-14 text-center text-lg font-bold bg-slate-700 border border-slate-600 rounded-lg text-white outline-none py-1"
                     />
                   ) : (
@@ -403,7 +403,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Текущие HP</label>
               {canEdit ? (
-                <input type="number" min={0} value={hp} onChange={(e) => setHp(Number(e.target.value) || 0)} className={inputClass} />
+                <NumberField min={0} value={hp} onValueChange={setHp} className={inputClass} />
               ) : (
                 <div className="text-lg font-bold">{hp}</div>
               )}
@@ -411,7 +411,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Макс. HP</label>
               {canEdit ? (
-                <input type="number" min={1} value={maxHp} onChange={(e) => setMaxHp(Number(e.target.value) || 1)} className={inputClass} />
+                <NumberField min={1} value={maxHp} onValueChange={setMaxHp} className={inputClass} />
               ) : (
                 <div className="text-lg font-bold">{maxHp}</div>
               )}
@@ -419,7 +419,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Врем. HP</label>
               {canEdit ? (
-                <input type="number" min={0} value={tempHp} onChange={(e) => setTempHp(Number(e.target.value) || 0)} className={inputClass} />
+                <NumberField min={0} value={tempHp} onValueChange={setTempHp} className={inputClass} />
               ) : (
                 <div className="text-lg font-bold">{tempHp}</div>
               )}
@@ -427,7 +427,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>КД</label>
               {canEdit ? (
-                <input type="number" min={1} value={ac} onChange={(e) => setAc(Number(e.target.value) || 1)} className={inputClass} />
+                <NumberField min={1} value={ac} onValueChange={setAc} className={inputClass} />
               ) : (
                 <div className="text-lg font-bold">{ac}</div>
               )}
@@ -435,7 +435,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Инициатива</label>
               {canEdit ? (
-                <input type="number" value={initiative} onChange={(e) => setInitiative(Number(e.target.value) || 0)} className={inputClass} />
+                <NumberField allowNegative value={initiative} onValueChange={setInitiative} className={inputClass} />
               ) : (
                 <div className="text-lg font-bold">{formatMod(initiative)}</div>
               )}
@@ -443,7 +443,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Скорость</label>
               {canEdit ? (
-                <input type="number" min={1} value={speed} onChange={(e) => setSpeed(Number(e.target.value) || 1)} className={inputClass} />
+                <NumberField min={1} value={speed} onValueChange={setSpeed} className={inputClass} />
               ) : (
                 <div className="text-lg font-bold">{speed}</div>
               )}
@@ -463,7 +463,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Кол-во HD</label>
               {canEdit ? (
-                <input type="number" min={1} max={20} value={hitDiceTotal} onChange={(e) => setHitDiceTotal(Number(e.target.value) || 1)} className={inputClass} />
+                <NumberField min={1} max={20} value={hitDiceTotal} onValueChange={setHitDiceTotal} className={inputClass} />
               ) : (
                 <div className="text-lg font-bold">{hitDiceTotal}</div>
               )}
@@ -471,7 +471,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Бонус мастерства</label>
               {canEdit ? (
-                <input type="number" min={1} max={6} value={pb} onChange={(e) => setPb(Number(e.target.value) || 2)} className={inputClass} />
+                <NumberField min={1} max={6} value={pb} onValueChange={setPb} className={inputClass} />
               ) : (
                 <div className="text-lg font-bold">{formatMod(pb)}</div>
               )}
@@ -598,7 +598,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>DC</label>
               {canEdit ? (
-                <input type="number" value={spellSaveDc} onChange={(e) => setSpellSaveDc(Number(e.target.value) || 0)} className={inputClass} />
+                <NumberField min={0} value={spellSaveDc} onValueChange={setSpellSaveDc} className={inputClass} />
               ) : (
                 <div className="font-bold">{spellSaveDc}</div>
               )}
