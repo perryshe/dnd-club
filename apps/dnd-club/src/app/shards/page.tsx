@@ -4,13 +4,14 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft, Users, Map as MapIcon, Image, Scroll, BookOpen, FileText } from "lucide-react"
 import DeleteCharacterButton from "@/components/delete-character-button"
-import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList } from "@/components/campaign-admin"
+import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList, CampaignSectionsMenu } from "@/components/campaign-admin"
 import GalleryLightbox from "@/components/gallery-lightbox"
 import MediaSections, { type MediaSection } from "@/components/media-sections"
 import ReportsSection from "@/components/reports-section"
 import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
+import { hiddenSections, isSectionVisible, type CampaignSectionId } from "@/lib/campaign-sections"
 
 export default async function ShardsPage() {
   const session = await auth()
@@ -19,6 +20,9 @@ export default async function ShardsPage() {
 
   const isAdmin = session?.user?.role === "admin" || session?.user?.role === "sadmin"
   const isApproved = !!session?.user && session.user.role !== "pending"
+  const isOwner = session?.user?.id === campaign.createdById
+  const hidden = hiddenSections(campaign.hiddenSections)
+  const visible = (id: CampaignSectionId) => isSectionVisible(campaign.hiddenSections, id)
 
   const [characters, maps, statuses, gallery, rules] = await Promise.all([
     prisma.character.findMany({
@@ -118,7 +122,7 @@ export default async function ShardsPage() {
         </div>
       ),
     },
-  ]
+  ].filter((item) => visible(item.id as CampaignSectionId))
 
   return (
     <div className="min-h-screen text-white">
@@ -150,7 +154,13 @@ export default async function ShardsPage() {
         </div>
       </header>
 
-      <nav className="container mx-auto px-4 mb-10">
+      {(isAdmin || isOwner) && (
+        <div className="container mx-auto px-4">
+          <CampaignSectionsMenu campaignId={campaign.id} hidden={hidden} accent="purple" />
+        </div>
+      )}
+
+      <nav className="container mx-auto px-4 mb-10 pt-4">
         <div className="flex flex-wrap gap-2">
           {[
             { id: "characters", label: "Персонажи", icon: Users },
@@ -159,7 +169,9 @@ export default async function ShardsPage() {
             { id: "gallery", label: "Галерея", icon: Image },
             { id: "statuses", label: "Летопись", icon: Scroll },
             { id: "reports", label: "Отчёты", icon: FileText },
-          ].map((tab) => (
+          ]
+            .filter((tab) => visible(tab.id as CampaignSectionId))
+            .map((tab) => (
             <a
               key={tab.id}
               href={`#${tab.id}`}
@@ -174,6 +186,7 @@ export default async function ShardsPage() {
 
       <main className="container mx-auto px-4 pb-16 space-y-20">
         {/* === CHARACTERS === */}
+        {visible("characters") && (
         <section id="characters">
           <div className="flex items-center justify-between mb-6">
             <h2 className="section-title-neon text-2xl flex items-center gap-3 font-mono">
@@ -228,9 +241,10 @@ export default async function ShardsPage() {
             </div>
           )}
         </section>
+        )}
 
         {/* === RULES / MAPS / GALLERY — одной строкой === */}
-        <MediaSections items={mediaItems} accent="cyan" />
+        {mediaItems.length > 0 && <MediaSections items={mediaItems} accent="cyan" />}
 
         {/* === GUIDE (перед летописью) === */}
         <Link
@@ -254,6 +268,7 @@ export default async function ShardsPage() {
         </Link>
 
         {/* === STATUSES (ЛЕТОПИСЬ) === */}
+        {visible("statuses") && (
         <section id="statuses">
           <div className="flex items-center justify-between mb-6">
             <h2 className="section-title-neon text-2xl flex items-center gap-3 font-mono">
@@ -278,8 +293,9 @@ export default async function ShardsPage() {
             />
           )}
         </section>
+        )}
 
-        <ReportsSection slug="shards" accent="cyan" />
+        {visible("reports") && <ReportsSection slug="shards" accent="cyan" />}
       </main>
       </div>
       </div>

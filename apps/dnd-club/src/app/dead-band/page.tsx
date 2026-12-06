@@ -4,13 +4,14 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft, Sword, Scroll } from "lucide-react"
 import DeleteCharacterButton from "@/components/delete-character-button"
-import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList } from "@/components/campaign-admin"
+import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList, CampaignSectionsMenu } from "@/components/campaign-admin"
 import GalleryLightbox from "@/components/gallery-lightbox"
 import MediaSections, { type MediaSection } from "@/components/media-sections"
 import ReportsSection from "@/components/reports-section"
 import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
+import { hiddenSections, isSectionVisible, type CampaignSectionId } from "@/lib/campaign-sections"
 
 export default async function DeadBandPage() {
   const session = await auth()
@@ -19,6 +20,9 @@ export default async function DeadBandPage() {
 
   const isAdmin = session?.user?.role === "admin" || session?.user?.role === "sadmin"
   const isApproved = !!session?.user && session.user.role !== "pending"
+  const isOwner = session?.user?.id === campaign.createdById
+  const hidden = hiddenSections(campaign.hiddenSections)
+  const visible = (id: CampaignSectionId) => isSectionVisible(campaign.hiddenSections, id)
 
   const [characters, maps, statuses, gallery, rules] = await Promise.all([
     prisma.character.findMany({
@@ -118,7 +122,7 @@ export default async function DeadBandPage() {
         </div>
       ),
     },
-  ]
+  ].filter((item) => visible(item.id as CampaignSectionId))
 
   return (
     <div className="min-h-screen text-white">
@@ -146,7 +150,13 @@ export default async function DeadBandPage() {
         </div>
       </header>
 
-      <nav className="container mx-auto px-4 mb-10 overflow-x-auto">
+      {(isAdmin || isOwner) && (
+        <div className="container mx-auto px-4">
+          <CampaignSectionsMenu campaignId={campaign.id} hidden={hidden} />
+        </div>
+      )}
+
+      <nav className="container mx-auto px-4 mb-10 pt-4 overflow-x-auto">
         <div className="flex gap-2 min-w-max">
           {[
             { id: "characters", label: "Персонажи" },
@@ -155,7 +165,9 @@ export default async function DeadBandPage() {
             { id: "gallery", label: "Галерея" },
             { id: "statuses", label: "Летопись" },
             { id: "reports", label: "Отчёты" },
-          ].map((tab) => (
+          ]
+            .filter((tab) => visible(tab.id as CampaignSectionId))
+            .map((tab) => (
             <a
               key={tab.id}
               href={`#${tab.id}`}
@@ -169,6 +181,7 @@ export default async function DeadBandPage() {
 
       <main className="container mx-auto px-4 pb-16 space-y-20">
         {/* === CHARACTERS === */}
+        {visible("characters") && (
         <section id="characters">
           <div className="flex items-center justify-between mb-6">
             <h2 className="section-title-medieval text-2xl flex items-center gap-3">
@@ -223,9 +236,10 @@ export default async function DeadBandPage() {
             </div>
           )}
         </section>
+        )}
 
         {/* === RULES / MAPS / GALLERY — одной строкой === */}
-        <MediaSections items={mediaItems} />
+        {mediaItems.length > 0 && <MediaSections items={mediaItems} />}
 
         {/* === GUIDE (перед летописью) === */}
         <Link
@@ -249,6 +263,7 @@ export default async function DeadBandPage() {
         </Link>
 
         {/* === STATUSES (ЛЕТОПИСЬ) === */}
+        {visible("statuses") && (
         <section id="statuses">
           <div className="flex items-center justify-between mb-6">
             <h2 className="section-title-medieval text-2xl flex items-center gap-3">
@@ -273,8 +288,9 @@ export default async function DeadBandPage() {
             />
           )}
         </section>
+        )}
 
-        <ReportsSection slug="dead-band" />
+        {visible("reports") && <ReportsSection slug="dead-band" />}
       </main>
       </div>
       </div>

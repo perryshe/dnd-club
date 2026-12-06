@@ -7,8 +7,10 @@ import {
   createMaps, deleteMap,
   createGalleryImages, deleteGalleryImage,
   createRules, deleteRule,
+  updateCampaignSections,
   uploadStatusImage, deleteStatusImage,
 } from "@/lib/admin-actions"
+import { CAMPAIGN_SECTIONS } from "@/lib/campaign-sections"
 
 function CountdownTimer({ targetDate }: { targetDate: Date }) {
   const [now, setNow] = useState(new Date())
@@ -725,4 +727,121 @@ export function DeleteRuleButton({ ruleId, onSuccess }: { ruleId: string; onSucc
     }
   }
   return <button onClick={handleDelete} className="text-xs text-red-400 hover:text-red-300">Удалить</button>
+}
+
+export function CampaignSectionsMenu({
+  campaignId,
+  hidden,
+  accent = "amber",
+}: {
+  campaignId: string
+  hidden: string[]
+  accent?: "amber" | "purple"
+}) {
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const isPurple = accent === "purple"
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setLoading(true)
+    try {
+      await updateCampaignSections(campaignId, new FormData(e.currentTarget))
+      setOpen(false)
+      router.refresh()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Ошибка")
+    }
+    setLoading(false)
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={
+          "mt-4 inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition " +
+          (isPurple
+            ? "border-cyan-900/70 bg-slate-950/80 text-cyan-200 hover:border-cyan-500/70"
+            : "border-amber-900/70 bg-slate-900/80 text-amber-200 hover:border-amber-500/70")
+        }
+      >
+        ⚙ Показывать разделы
+        {hidden.length > 0 && (
+          <span
+            className={
+              "rounded-full px-1.5 text-[10px] font-bold " +
+              (isPurple ? "bg-cyan-800 text-cyan-100" : "bg-amber-700 text-white")
+            }
+          >
+            скрыто: {hidden.length}
+          </span>
+        )}
+      </button>
+    )
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className={
+        "mt-4 rounded-xl border p-4 " +
+        (isPurple ? "border-cyan-900/70 bg-slate-950/80" : "border-amber-900/70 bg-slate-900/80")
+      }
+    >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          <p className={"text-sm font-semibold " + (isPurple ? "text-cyan-200" : "text-amber-200")}>
+            Разделы страницы
+          </p>
+          <p className="text-xs text-slate-500">
+            Снимите галочку, чтобы скрыть раздел от игроков. Навигация обновится сразу.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="text-lg leading-none text-slate-500 transition hover:text-slate-200"
+          aria-label="Закрыть"
+        >
+          ×
+        </button>
+      </div>
+      <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+        {CAMPAIGN_SECTIONS.map((section) => (
+          <label key={section.id} className="flex items-center gap-2 text-sm text-slate-300">
+            <input
+              type="checkbox"
+              name="section"
+              value={section.id}
+              defaultChecked={!hidden.includes(section.id)}
+              className={"h-4 w-4 " + (isPurple ? "accent-cyan-500" : "accent-amber-500")}
+            />
+            <span>{section.label}</span>
+          </label>
+        ))}
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <button
+          type="submit"
+          disabled={loading}
+          className={
+            "rounded-lg px-4 py-2 text-sm transition disabled:opacity-50 " +
+            (isPurple ? "bg-cyan-700 hover:bg-cyan-600" : "bg-amber-700 hover:bg-amber-600")
+          }
+        >
+          {loading ? "Сохранение..." : "Сохранить разделы"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="px-2 py-2 text-sm text-slate-400 hover:text-white"
+        >
+          Отмена
+        </button>
+      </div>
+    </form>
+  )
 }

@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { CAMPAIGN_SECTIONS } from "@/lib/campaign-sections"
 import { revalidatePath } from "next/cache"
 import { writeFile, mkdir } from "fs/promises"
 import path from "path"
@@ -269,6 +270,40 @@ export async function deleteRule(ruleId: string) {
   if (!rule) throw new Error("Правило не найдено")
   await prisma.rule.delete({ where: { id: ruleId } })
   revalidatePath(`/${rule.campaign.slug}`)
+}
+
+// --- Section visibility ---
+
+/**
+ * Владелец кампании (или админ) отмечает, какие разделы показывать.
+ * В базе храним именно скрытые — новые разделы по умолчанию видны.
+ */
+export async function updateCampaignSections(campaignId: string, formData: FormData) {
+  const session = await auth()
+  if (!session?.user?.id) throw new Error("Не авторизован")
+
+  const campaign = await prisma.campaign.findUnique({
+    where: { id: campaignId },
+    select: { id: true, slug: true, createdById: true },
+  })
+  if (!campaign) throw new Error("Кампания не найдена")
+
+  const isAdmin = session.user.role === "admin" || session.user.role === "sadmin"
+  if (!isAdmin && campaign.createdById !== session.user.id) throw new Error("Нет доступа")
+
+  const visible = new Set(formData.getAll("section").map((value) => String(value)))
+  const hidden = CAMPAIGN_SECTIONS.filter((section) => !visible.has(section.id)).map(
+    (section) => section.id
+  )
+
+  await prisma.campaign.update({
+    where: { id: campaign.id },
+    data: { hiddenSections: hidden.join(",") },
+  })
+
+  revalidatePath("/")
+  revalidatePath(`/${campaign.slug}`)
+  revalidatePath("/admin")
 }
 
 // --- Password ---

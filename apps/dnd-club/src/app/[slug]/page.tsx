@@ -4,13 +4,14 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft, ScrollText, Scroll } from "lucide-react"
 import DeleteCharacterButton from "@/components/delete-character-button"
-import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList } from "@/components/campaign-admin"
+import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList, CampaignSectionsMenu } from "@/components/campaign-admin"
 import GalleryLightbox from "@/components/gallery-lightbox"
 import MediaSections, { type MediaSection } from "@/components/media-sections"
 import ReportsSection from "@/components/reports-section"
 import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
+import { hiddenSections, isSectionVisible, type CampaignSectionId } from "@/lib/campaign-sections"
 import { updateOneShot, transferOneShot } from "@/lib/oneshot-actions"
 
 export default async function OneShotPage({ params }: { params: { slug: string } }) {
@@ -27,6 +28,9 @@ export default async function OneShotPage({ params }: { params: { slug: string }
   const isAuthor = session?.user?.id === campaign.createdById
   const canView = campaign.status === "approved" || isAdmin || isAuthor
   if (!canView) notFound()
+
+  const hidden = hiddenSections(campaign.hiddenSections)
+  const visible = (id: CampaignSectionId) => isSectionVisible(campaign.hiddenSections, id)
 
   const managers = isSAdmin
     ? await prisma.user.findMany({
@@ -135,7 +139,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
         </div>
       ),
     },
-  ]
+  ].filter((item) => visible(item.id as CampaignSectionId))
 
   return (
     <div className="min-h-screen text-white">
@@ -221,6 +225,10 @@ export default async function OneShotPage({ params }: { params: { slug: string }
               </details>
             )}
 
+            {(isAdmin || isAuthor) && (
+              <CampaignSectionsMenu campaignId={campaign.id} hidden={hidden} />
+            )}
+
             {isSAdmin && (
               <details className="mt-4 rounded-xl border border-purple-800/50 bg-slate-900/70">
                 <summary className="cursor-pointer list-none p-3 text-sm text-purple-200 [&::-webkit-details-marker]:hidden">
@@ -275,7 +283,9 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                 { id: "gallery", label: "Галерея" },
                 { id: "statuses", label: "Летопись" },
                 { id: "reports", label: "Отчёты" },
-              ].map((tab) => (
+              ]
+                .filter((tab) => visible(tab.id as CampaignSectionId))
+                .map((tab) => (
                 <a
                   key={tab.id}
                   href={`#${tab.id}`}
@@ -288,6 +298,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
           </nav>
 
           <main className="container mx-auto space-y-20 px-4 pb-16">
+            {visible("characters") && (
             <section id="characters">
               <div className="mb-6 flex items-center justify-between">
                 <h2 className="section-title-medieval flex items-center gap-3 text-2xl">
@@ -345,8 +356,9 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                 </div>
               )}
             </section>
+            )}
 
-            <MediaSections items={mediaItems} />
+            {mediaItems.length > 0 && <MediaSections items={mediaItems} />}
 
             <Link
               href="/guide"
@@ -368,6 +380,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
               </div>
             </Link>
 
+            {visible("statuses") && (
             <section id="statuses">
               <div className="mb-6 flex items-center justify-between">
                 <h2 className="section-title-medieval flex items-center gap-3 text-2xl">
@@ -397,8 +410,9 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                 />
               )}
             </section>
+            )}
 
-            <ReportsSection slug={campaign.slug} />
+            {visible("reports") && <ReportsSection slug={campaign.slug} />}
           </main>
         </div>
       </div>

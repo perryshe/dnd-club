@@ -52,6 +52,8 @@ model Campaign {
   status      String   @default("approved") // "pending" | "approved" | "rejected"
   description String   @default("")
   imageUrl    String   @default("") @map("image_url")
+  /** Разделы, скрытые владельцем: список id через запятую. */
+  hiddenSections String @default("") @map("hidden_sections")
   createdById String?  @map("created_by")
   createdAt   DateTime @default(now()) @map("created_at")
 
