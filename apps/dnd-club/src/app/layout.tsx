@@ -22,6 +22,7 @@ export default async function RootLayout({
 
   const navActions = session?.user ? (
     <>
+      <Link href="/guide" className="text-sm text-slate-400 hover:text-white transition">Гайд</Link>
       {(session.user.role === "admin" || session.user.role === "sadmin") && (
         <Link href="/admin" className="text-sm text-slate-400 hover:text-white transition">Админ</Link>
       )}
@@ -30,6 +31,7 @@ export default async function RootLayout({
     </>
   ) : (
     <>
+      <Link href="/guide" className="text-sm text-slate-400 hover:text-white transition">Гайд</Link>
       <Link href="/login" className="text-sm text-slate-400 hover:text-white transition">Войти</Link>
       <Link href="/register" className="bg-amber-600 hover:bg-amber-700 px-3 py-1.5 rounded-lg text-white text-sm transition">Регистрация</Link>
     </>

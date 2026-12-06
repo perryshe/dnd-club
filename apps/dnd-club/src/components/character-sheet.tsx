@@ -91,6 +91,12 @@ export default async function CharacterSheet({
         </div>
         {(canDelete || character.userId === session?.user?.id) && (
           <div className="flex items-center gap-3">
+            <Link
+              href="/guide"
+              className="flex items-center gap-2 bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-lg transition"
+            >
+              Гайд
+            </Link>
             <a
               href={`/api/characters/${character.id}/pdf`}
               download={`${character.name}.pdf`}

@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useState, useTransition, useRef, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   updateCharacter,
@@ -680,6 +681,12 @@ export default function MobileCharacterSheet(props: Props) {
             )}
           </Section>
         ))}
+        <Link
+          href="/guide"
+          className="block rounded-xl border border-slate-700 bg-slate-800/40 p-4 text-sm text-cyan-300 hover:border-cyan-500/60 transition"
+        >
+          Не понимаешь, что кидать? → Гайд для новичков
+        </Link>
       </div>
     );
   }
