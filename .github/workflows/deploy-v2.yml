@@ -78,7 +78,11 @@ jobs:
         if: steps.changes.outputs.dnd == 'true' || steps.changes.outputs.t21 == 'true'
         run: |
           cd /home/club/Club
-          sudo ./maintenance.sh on
+          if [ "${{ steps.changes.outputs.dnd }}" = "true" ]; then
+            sudo ./maintenance.sh on
+          else
+            sudo ./maintenance.sh t21-on
+          fi
           ./maintenance.sh status
 
       - name: Stop changed containers only
@@ -144,7 +148,11 @@ jobs:
         if: ${{ success() && (steps.changes.outputs.dnd == 'true' || steps.changes.outputs.t21 == 'true') }}
         run: |
           cd /home/club/Club
-          sudo ./maintenance.sh off
+          if [ "${{ steps.changes.outputs.dnd }}" = "true" ]; then
+            sudo ./maintenance.sh off
+          else
+            sudo ./maintenance.sh t21-off
+          fi
           ./maintenance.sh status
 
       - name: Sync nginx config

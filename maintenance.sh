@@ -4,7 +4,12 @@ set -e
 NGINX_CONF="/etc/nginx/sites-enabled/dnd-club"
 NGINX_BAK="/etc/nginx/sites-enabled/dnd-club.bak"
 MAINT_HTML="/usr/share/nginx/html/maintenance.html"
+T21_FLAG="/usr/share/nginx/html/t21.maintenance"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+render_maintenance() {
+  sed "s/TIMESTAMP/$(date +%s)/" "$PROJECT_DIR/maintenance.html" | sudo tee "$MAINT_HTML" > /dev/null
+}
 
 case "${1:-status}" in
   on)
@@ -14,7 +19,7 @@ case "${1:-status}" in
       sudo cp "$NGINX_CONF" "$NGINX_BAK"
     fi
 
-    sed "s/TIMESTAMP/$(date +%s)/" "$PROJECT_DIR/maintenance.html" | sudo tee "$MAINT_HTML" > /dev/null
+    render_maintenance
     sudo cp "$PROJECT_DIR/favicon-maintenance.svg" "/usr/share/nginx/html/favicon.ico"
 
     sudo tee "$NGINX_CONF" > /dev/null << 'NGINX'
@@ -48,7 +53,7 @@ server {
 NGINX
 
     sudo nginx -t && sudo systemctl reload nginx
-    echo "Maintenance mode ON"
+    echo "Maintenance mode ON (full site)"
     ;;
 
   off)
@@ -59,22 +64,38 @@ NGINX
       sudo mv "$NGINX_BAK" "$NGINX_CONF"
     fi
 
-    sudo rm -f "$MAINT_HTML" "/usr/share/nginx/html/favicon.ico"
+    sudo rm -f "$MAINT_HTML" "/usr/share/nginx/html/favicon.ico" "$T21_FLAG"
 
     sudo nginx -t && sudo systemctl reload nginx
     echo "Maintenance mode OFF"
     ;;
 
+  t21-on)
+    render_maintenance
+    sudo touch "$T21_FLAG"
+    echo "Maintenance mode ON for /t21/ (main site stays up)"
+    ;;
+
+  t21-off)
+    sudo rm -f "$T21_FLAG"
+    echo "Maintenance mode OFF for /t21/"
+    ;;
+
   status)
     if [ -f "$NGINX_BAK" ]; then
-      echo "Status: ON"
+      echo "Status: ON (full site)"
     else
-      echo "Status: OFF"
+      echo "Status: OFF (full site)"
+    fi
+    if [ -f "$T21_FLAG" ]; then
+      echo "T21: ON"
+    else
+      echo "T21: OFF"
     fi
     ;;
 
   *)
-    echo "Usage: $0 {on|off|status}"
+    echo "Usage: $0 {on|off|t21-on|t21-off|status}"
     exit 1
     ;;
 esac
