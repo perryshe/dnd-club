@@ -54,7 +54,7 @@ function pickedStatus(formData: FormData, date: Date): string {
 }
 
 async function validAttendance(campaignId: string, formData: FormData): Promise<string[]> {
-  const ids = [...new Set(formData.getAll("attendance").map((value) => String(value)).filter(Boolean))]
+  const ids = Array.from(new Set(formData.getAll("attendance").map((value) => String(value)).filter(Boolean)))
   if (!ids.length) return []
   const characters = await prisma.character.findMany({
     where: { campaignId, id: { in: ids } },
