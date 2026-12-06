@@ -184,6 +184,14 @@ export async function updateCharacter(characterId: string, formData: FormData) {
 
   const avatarUrl = await handleAvatar(formData)
 
+  const prevStats = (character.stats || {}) as Record<string, number>
+  const prevSheet = (character.sheet || {}) as Record<string, unknown>
+  const statsChanged = (["str", "dex", "con", "int", "wis", "cha"] as const).some(
+    (key) => Number(prevStats[key] ?? 10) !== stats[key]
+  )
+  const sheetChanged = JSON.stringify(prevSheet) !== JSON.stringify(sheet)
+  const characteristicsChanged = statsChanged || sheetChanged
+
   await prisma.character.update({
     where: { id: characterId },
     data: {
@@ -214,6 +222,7 @@ export async function updateCharacter(characterId: string, formData: FormData) {
         : {}),
       notes: getStr("notes"),
       backstory: getStr("backstory"),
+      ...(characteristicsChanged ? { statsChangedAt: new Date() } : {}),
     },
   })
 

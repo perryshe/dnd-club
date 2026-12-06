@@ -19,6 +19,7 @@ import {
 } from "@/lib/character-utils";
 import NumberField from "@/components/number-field";
 import InventoryEditor from "@/components/inventory-editor";
+import HeroStars from "@/components/hero-stars";
 import { normalizeInventory, type InventoryItem } from "@/lib/inventory";
 
 type Tab = "stats" | "combat" | "spells" | "details";
@@ -44,6 +45,7 @@ type Props = {
   isAdmin: boolean;
   accentColor: string;
   accentBorder: string;
+  heroStars?: { participated: boolean; active: boolean };
 };
 
 function parseSheet(sheet: Record<string, any>, field: string, def: any = {}) {
@@ -51,7 +53,7 @@ function parseSheet(sheet: Record<string, any>, field: string, def: any = {}) {
 }
 
 export default function MobileCharacterSheet(props: Props) {
-  const { character, isOwner, isAdmin, accentColor, accentBorder } = props;
+  const { character, isOwner, isAdmin, accentColor, accentBorder, heroStars } = props;
   const canEdit = isOwner || isAdmin;
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -734,7 +736,10 @@ export default function MobileCharacterSheet(props: Props) {
       <div ref={headerRef} className="sticky top-0 z-30 bg-slate-900/95 border-b border-slate-800 px-4 py-3">
         <div className="flex items-center justify-between">
           <div className="flex-1 min-w-0">
-            <h1 className="text-base font-bold truncate">{character.name}</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-base font-bold truncate">{character.name}</h1>
+              {heroStars && <HeroStars participated={heroStars.participated} active={heroStars.active} />}
+            </div>
             <p className="text-xs text-slate-400 truncate">
               {character.race} {character.class} &bull; Lv.{level}
             </p>

@@ -9,6 +9,8 @@ import GalleryLightbox from "@/components/gallery-lightbox"
 import MediaSections, { type MediaSection } from "@/components/media-sections"
 import ReportsSection from "@/components/reports-section"
 import HeroHoverPanel from "@/components/hero-hover-card"
+import HeroStars from "@/components/hero-stars"
+import { getLatestSessionParticipants, heroStarInfo } from "@/lib/hero-stars"
 
 export default async function OneShotPage({ params }: { params: { slug: string } }) {
   const session = await auth()
@@ -44,6 +46,8 @@ export default async function OneShotPage({ params }: { params: { slug: string }
       orderBy: { createdAt: "desc" },
     }),
   ])
+
+  const latestParticipants = await getLatestSessionParticipants(campaign.id)
 
   const imageRules = rules.filter((r) => r.type === "image")
   const pdfRules = rules.filter((r) => r.type === "pdf")
@@ -192,6 +196,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                   {characters.map((char) => {
                     const s = char.stats as Record<string, number>
+                    const star = heroStarInfo(char, latestParticipants)
                     return (
                       <div key={char.id} className="card-glow-medieval group relative rounded-xl border border-amber-900/30 bg-slate-800 p-6 transition-all duration-300 hover:border-amber-700/50 hover:shadow-xl hover:shadow-amber-900/10">
                         <Link href={`/${campaign.slug}/characters/${char.id}`} className="block">
@@ -204,6 +209,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                               </div>
                             )}
                             <h3 className="text-xl font-bold text-amber-100">{char.name}</h3>
+                            <span className="ml-auto"><HeroStars participated={star.participated} active={star.active} /></span>
                           </div>
                           <div className="mb-4 text-sm text-slate-500">
                             {char.race} • {char.class} • Уровень {char.level}

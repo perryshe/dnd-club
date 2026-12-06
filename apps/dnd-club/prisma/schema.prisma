@@ -93,6 +93,7 @@ model Character {
   inventory        Json     @default("[]")
   notes            String   @default("")
   backstory        String   @default("")
+  statsChangedAt   DateTime? @map("stats_changed_at")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 

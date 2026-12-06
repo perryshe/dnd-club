@@ -10,6 +10,8 @@ import { abilityModifier, formatMod, ABILITY_NAMES, ABILITY_FULL_NAMES, SKILL_LA
 import MobileCharacterSheet from "@/components/character-sheet-mobile"
 import CollapsibleCard from "@/components/collapsible-card"
 import { normalizeInventory } from "@/lib/inventory"
+import HeroStars from "@/components/hero-stars"
+import { getLatestSessionParticipants, isHeroActive } from "@/lib/hero-stars"
 
 export default async function CharacterSheet({
   characterId,
@@ -30,6 +32,9 @@ export default async function CharacterSheet({
   const isSAdmin = session?.user?.role === "sadmin"
   const users = isSAdmin ? await prisma.user.findMany({ orderBy: { name: "asc" } }) : []
 
+  const participants = await getLatestSessionParticipants(character.campaignId)
+  const heroStars = { participated: participants.has(character.id), active: isHeroActive(character) }
+
   const headersList = await headers()
   const ua = headersList.get("user-agent") || ""
   const isMobile = /mobile|android|iphone|ipad|ipod|webos|blackberry|iemobile|opera mini/i.test(ua)
@@ -42,6 +47,7 @@ export default async function CharacterSheet({
         isAdmin={!!session && (session.user.role === "admin" || session.user.role === "sadmin")}
         accentColor={accentColor}
         accentBorder={accentBorder}
+        heroStars={heroStars}
       />
     )
   }
@@ -94,7 +100,10 @@ export default async function CharacterSheet({
               </div>
             )}
             <div>
-              <h1 className="text-4xl font-bold">{character.name}</h1>
+              <div className="flex items-center gap-3">
+                <h1 className="text-4xl font-bold">{character.name}</h1>
+                <HeroStars participated={heroStars.participated} active={heroStars.active} />
+              </div>
             <p className="text-slate-400 text-lg">
               {character.race} {character.class} • Уровень {character.level}
               {character.background && ` • ${character.background}`}
