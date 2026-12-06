@@ -36,6 +36,24 @@ jobs:
           git reset --hard origin/develop
           echo "HEAD: $(git log --oneline -1)"
 
+      - name: Ensure swap
+        run: |
+          if swapon --show=NAME --noheadings 2>/dev/null | grep -qx '/swapfile'; then
+            echo "swap already active"
+            free -m | awk '/Swap:/{print "swap total MB:", $2}'
+            exit 0
+          fi
+          if [ ! -f /swapfile ]; then
+            sudo fallocate -l 1G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+          fi
+          sudo swapon /swapfile || true
+          grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab > /dev/null
+          grep -q '^vm.swappiness' /etc/sysctl.conf || echo 'vm.swappiness=10' | sudo tee -a /etc/sysctl.conf > /dev/null
+          sudo sysctl -w vm.swappiness=10
+          free -m
+
       - name: Detect changes
         id: changes
         run: |
@@ -52,14 +70,16 @@ jobs:
             CHANGED="ALL"
           fi
 
-          dnd=false; t21=false; infra=false
+          dnd=false; t21=false; infra=false; prisma=false
           if [ "$CHANGED" = "ALL" ] || grep -qE '^(apps/dnd-club/|packages/|\.dockerignore$)' <<< "$CHANGED"; then dnd=true; fi
           if [ "$CHANGED" = "ALL" ] || grep -qE '^(apps/tic-tac/|\.dockerignore$)' <<< "$CHANGED"; then t21=true; fi
           if [ "$CHANGED" = "ALL" ] || grep -qE '^(docker-compose\.prod\.yml|dnd-club-nginx\.conf|maintenance\.(html|sh)|\.github/workflows/)' <<< "$CHANGED"; then infra=true; fi
+          if [ "$CHANGED" = "ALL" ] || grep -qE '^apps/dnd-club/prisma/' <<< "$CHANGED"; then prisma=true; fi
 
           echo "dnd=$dnd" >> "$GITHUB_OUTPUT"
           echo "t21=$t21" >> "$GITHUB_OUTPUT"
           echo "infra=$infra" >> "$GITHUB_OUTPUT"
+          echo "prisma=$prisma" >> "$GITHUB_OUTPUT"
 
           {
             echo "### Deploy plan"
@@ -68,6 +88,7 @@ jobs:
             echo "|---|---|"
             echo "| dnd-club | $dnd |"
             echo "| t21-game | $t21 |"
+            echo "| prisma db push | $prisma |"
             echo "| nginx / maintenance | $infra |"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -112,7 +133,7 @@ jobs:
           docker compose -f docker-compose.prod.yml up -d --remove-orphans
 
       - name: Sync Prisma schema
-        if: steps.changes.outputs.dnd == 'true'
+        if: steps.changes.outputs.dnd == 'true' && steps.changes.outputs.prisma == 'true'
         run: |
           cd /home/club/Club
           for i in $(seq 1 30); do
@@ -120,8 +141,7 @@ jobs:
               sh -c "PGPASSWORD=dndclub_pass pg_isready -U dndclub -d dndclub" && break
             sleep 2
           done
-          docker compose -f docker-compose.prod.yml exec -T dnd-club npx prisma db push
-          docker compose -f docker-compose.prod.yml restart dnd-club
+          docker compose -f docker-compose.prod.yml exec -T dnd-club npx prisma db push --skip-generate
 
       - name: Health check
         run: |
