@@ -123,5 +123,3 @@ Console.WriteLine("  GET  /api/stats/leaderboard - Leaderboard");
 
 // Запускаем сервер (блокирующий вызов)
 app.Run();
-
-// deploy-smoke-test: touch to verify per-container rebuild (t21 only)
