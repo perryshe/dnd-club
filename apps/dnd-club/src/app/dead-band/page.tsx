@@ -156,8 +156,8 @@ export default async function DeadBandPage() {
         </div>
       )}
 
-      <nav className="container mx-auto px-4 mb-10 pt-4 overflow-x-auto">
-        <div className="flex gap-2 min-w-max">
+      <nav className="container mx-auto px-4 mb-10 pt-4">
+        <div className="flex flex-wrap gap-2">
           {[
             { id: "characters", label: "Персонажи" },
             { id: "rules", label: "Правила" },

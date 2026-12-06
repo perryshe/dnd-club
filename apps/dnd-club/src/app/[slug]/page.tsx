@@ -274,8 +274,8 @@ export default async function OneShotPage({ params }: { params: { slug: string }
             )}
           </header>
 
-          <nav className="container mx-auto mb-10 overflow-x-auto px-4">
-            <div className="flex min-w-max gap-2">
+          <nav className="container mx-auto mb-10 px-4">
+            <div className="flex flex-wrap gap-2">
               {[
                 { id: "characters", label: "Персонажи" },
                 { id: "rules", label: "Правила" },
