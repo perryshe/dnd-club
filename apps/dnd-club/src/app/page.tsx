@@ -72,7 +72,7 @@ export default async function Home() {
           backgroundPosition: "center",
         }}
       >
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/80 via-slate-900/40 to-slate-950/80 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/35 via-slate-950/10 to-slate-950/55 pointer-events-none" />
 
         <ClubHeader
           club="d21"
