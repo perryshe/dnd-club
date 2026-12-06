@@ -43,9 +43,10 @@ export default function HeroHoverPanel({
   useEffect(() => {
     const host = ref.current?.parentElement
     if (!host) return
+    const hostEl: HTMLElement = host
 
     function enter() {
-      const rect = host.getBoundingClientRect()
+      const rect = hostEl.getBoundingClientRect()
       const spaceRight = window.innerWidth - rect.right
       // Если справа не хватает места — раскрываем влево.
       setSide(spaceRight < 400 ? "left" : "right")
@@ -55,11 +56,11 @@ export default function HeroHoverPanel({
       setOpen(false)
     }
 
-    host.addEventListener("mouseenter", enter)
-    host.addEventListener("mouseleave", leave)
+    hostEl.addEventListener("mouseenter", enter)
+    hostEl.addEventListener("mouseleave", leave)
     return () => {
-      host.removeEventListener("mouseenter", enter)
-      host.removeEventListener("mouseleave", leave)
+      hostEl.removeEventListener("mouseenter", enter)
+      hostEl.removeEventListener("mouseleave", leave)
     }
   }, [])
 
