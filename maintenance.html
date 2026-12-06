@@ -126,23 +126,6 @@
       0 0 34px rgba(255, 255, 255, 0.22);
   }
 
-  .logo span {
-    color: #d4d4d4;
-    text-shadow:
-      3px 3px 0 #3f3f3f,
-      6px 6px 0 rgba(0, 0, 0, 0.55),
-      0 0 34px rgba(255, 255, 255, 0.28);
-  }
-
-  .logo-sub {
-    margin-top: 10px;
-    color: #d4d4d4;
-    font-size: 0.56rem;
-    letter-spacing: 0.32em;
-    text-transform: uppercase;
-    opacity: 0.85;
-  }
-
   /* scene */
   .scene {
     position: relative;
@@ -315,7 +298,6 @@
   }
 
   .chip.accent { color: var(--cyan); border-color: var(--line-strong); }
-  .chip.gold { color: #e5e5e5; border-color: rgba(229, 229, 229, 0.32); }
 
   .btn {
     display: inline-flex;
@@ -362,7 +344,6 @@
     .hud-top { gap: 6px; font-size: 0.52rem; letter-spacing: 0.08em; }
     .hud-top .clock { letter-spacing: 0.04em; }
     .brand { margin-top: 12px; }
-    .logo-sub { letter-spacing: 0.2em; }
     .sub { font-size: 0.79rem; line-height: 1.55; padding: 0 2px; }
     .meta { gap: 6px; margin: 14px 0 16px; }
     .chip { font-size: 0.52rem; padding: 5px 8px; letter-spacing: 0.08em; }
@@ -376,7 +357,6 @@
     .brand { margin-top: 10px; }
     .scene { max-width: 430px; }
     .logo { font-size: clamp(2.2rem, 9vw, 3.2rem); }
-    .logo-sub { margin-top: 6px; }
     .sub { margin-top: 6px; }
     .meta { margin: 10px 0 12px; }
     .footer { margin-top: 10px; }
@@ -398,8 +378,7 @@
   </div>
 
   <div class="brand">
-    <div class="logo">ДНД</div>
-    <div class="logo-sub">d21 club</div>
+    <div class="logo">d21 club</div>
   </div>
 
   <div class="scene" id="scene">
@@ -616,7 +595,6 @@
   <p class="sub">Отряд уже у входа — вы сможете войти, как только портал откроется.</p>
 
   <div class="meta">
-    <span class="chip gold">ДНД</span>
     <span class="chip">HTTP 503</span>
     <span class="chip">ETA ~__ETA_MINUTES__ MIN</span>
     <span class="chip accent" id="pct-chip">0%</span>
