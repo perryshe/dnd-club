@@ -7,6 +7,7 @@ import DeleteCharacterButton from "@/components/delete-character-button"
 import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList } from "@/components/campaign-admin"
 import GalleryLightbox from "@/components/gallery-lightbox"
 import MediaSections, { type MediaSection } from "@/components/media-sections"
+import ReportsSection from "@/components/reports-section"
 
 export default async function OneShotPage({ params }: { params: { slug: string } }) {
   const session = await auth()
@@ -154,6 +155,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                 { id: "maps", label: "Карты" },
                 { id: "gallery", label: "Галерея" },
                 { id: "statuses", label: "Летопись" },
+                { id: "reports", label: "Отчёты" },
               ].map((tab) => (
                 <a
                   key={tab.id}
@@ -267,6 +269,8 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                 />
               )}
             </section>
+
+            <ReportsSection slug={campaign.slug} />
           </main>
         </div>
       </div>

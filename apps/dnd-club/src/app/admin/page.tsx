@@ -7,6 +7,7 @@ import { ApproveButton } from "./approve-button"
 import { DeleteButton } from "./delete-button"
 import { setUserRole } from "./actions"
 import { approveOneShot, rejectOneShot, deleteOneShot } from "@/lib/oneshot-actions"
+import { approveSessionReport, rejectSessionReport } from "@/lib/report-actions"
 
 export default async function AdminPage() {
   const session = await auth()
@@ -28,6 +29,16 @@ export default async function AdminPage() {
     },
   })
   const pendingOneShots = oneShots.filter((c) => c.status === "pending")
+
+  const pendingReports = await prisma.sessionReport.findMany({
+    where: { status: "pending" },
+    orderBy: { createdAt: "asc" },
+    include: {
+      character: { select: { name: true } },
+      campaign: { select: { name: true, slug: true } },
+      author: { select: { name: true, email: true } },
+    },
+  })
 
   const statusLabel: Record<string, string> = {
     approved: "Одобрен",
@@ -57,6 +68,61 @@ export default async function AdminPage() {
       </header>
 
       <main className="container mx-auto px-4 pb-16">
+        <section className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-8">
+          <h2 className="text-xl font-bold mb-4">Отчёты на проверке</h2>
+          {pendingReports.length === 0 ? (
+            <p className="text-sm text-slate-400">Новых отчётов нет.</p>
+          ) : (
+            <div className="space-y-3">
+              {pendingReports.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-700 bg-slate-900/60 p-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      href={`/${r.campaign.slug}#reports`}
+                      className="font-bold text-amber-200 hover:text-amber-100"
+                    >
+                      {r.title}
+                    </Link>
+                    <p className="text-xs text-slate-400">
+                      {r.campaign.name} • Герой: {r.character.name} • Автор: {r.author.name} ({r.author.email})
+                    </p>
+                    {r.content && (
+                      <p className="mt-1 line-clamp-2 text-xs text-slate-500">{r.content}</p>
+                    )}
+                  </div>
+                  <form
+                    action={approveSessionReport.bind(null, r.id)}
+                    className="flex items-center gap-2"
+                  >
+                    <label className="flex items-center gap-1 text-xs text-slate-400">
+                      XP
+                      <input
+                        name="xp"
+                        type="number"
+                        min={0}
+                        max={100000}
+                        defaultValue={100}
+                        className="w-20 rounded border border-slate-600 bg-slate-950 px-2 py-1 text-sm text-white"
+                      />
+                    </label>
+                    <button className="rounded bg-green-700 px-3 py-1.5 text-sm transition hover:bg-green-600">
+                      Одобрить
+                    </button>
+                  </form>
+                  <form action={rejectSessionReport.bind(null, r.id)}>
+                    <button className="rounded bg-red-800 px-3 py-1.5 text-sm transition hover:bg-red-700">
+                      Отклонить
+                    </button>
+                  </form>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <section className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-8">
           <h2 className="text-xl font-bold mb-4">Заявки на ваншоты</h2>
           {pendingOneShots.length === 0 ? (

@@ -2,11 +2,12 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, Users, Map as MapIcon, Image, Scroll, BookOpen } from "lucide-react"
+import { ArrowLeft, Users, Map as MapIcon, Image, Scroll, BookOpen, FileText } from "lucide-react"
 import DeleteCharacterButton from "@/components/delete-character-button"
 import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList } from "@/components/campaign-admin"
 import GalleryLightbox from "@/components/gallery-lightbox"
 import MediaSections, { type MediaSection } from "@/components/media-sections"
+import ReportsSection from "@/components/reports-section"
 
 export default async function ShardsPage() {
   const session = await auth()
@@ -149,6 +150,7 @@ export default async function ShardsPage() {
             { id: "maps", label: "Карты", icon: MapIcon },
             { id: "gallery", label: "Галерея", icon: Image },
             { id: "statuses", label: "Летопись", icon: Scroll },
+            { id: "reports", label: "Отчёты", icon: FileText },
           ].map((tab) => (
             <a
               key={tab.id}
@@ -264,6 +266,8 @@ export default async function ShardsPage() {
             />
           )}
         </section>
+
+        <ReportsSection slug="shards" accent="cyan" />
       </main>
       </div>
       </div>

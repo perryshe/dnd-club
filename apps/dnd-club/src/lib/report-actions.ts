@@ -1,0 +1,155 @@
+"use server"
+
+import { prisma } from "@/lib/prisma"
+import { auth } from "@/lib/auth"
+import { revalidatePath } from "next/cache"
+
+async function requireRegistered() {
+  const session = await auth()
+  if (!session?.user?.id || session.user.role === "pending") {
+    throw new Error("Только для подтверждённых участников")
+  }
+  return session
+}
+
+async function requireAdmin() {
+  const session = await auth()
+  if (session?.user?.role !== "admin" && session?.user?.role !== "sadmin") {
+    throw new Error("Только для администратора")
+  }
+  return session
+}
+
+function parseXp(raw: FormDataEntryValue | null): number {
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return 0
+  return Math.max(0, Math.min(100000, Math.floor(n)))
+}
+
+/** Игрок отправляет отчёт о прошедшей сессии. Опыт начислит админ при одобрении. */
+export async function createSessionReport(campaignSlug: string, formData: FormData) {
+  const session = await requireRegistered()
+
+  const campaign = await prisma.campaign.findUnique({ where: { slug: campaignSlug } })
+  if (!campaign) throw new Error("Кампания не найдена")
+
+  const isAdmin = session.user.role === "admin" || session.user.role === "sadmin"
+  const isAuthor = session.user.id === campaign.createdById
+  if (campaign.kind === "oneshot" && campaign.status !== "approved" && !isAdmin && !isAuthor) {
+    throw new Error("Ваншот ещё не одобрен")
+  }
+
+  const characterId = String(formData.get("characterId") || "")
+  if (!characterId) throw new Error("Выберите персонажа")
+
+  const character = await prisma.character.findUnique({ where: { id: characterId } })
+  if (!character) throw new Error("Персонаж не найден")
+  if (character.campaignId !== campaign.id) throw new Error("Персонаж из другой кампании")
+  if (!isAdmin && character.userId !== session.user.id) throw new Error("Нет доступа")
+
+  const title = String(formData.get("title") || "").trim()
+  if (title.length < 2) throw new Error("Название слишком короткое")
+  if (title.length > 120) throw new Error("Название слишком длинное")
+
+  const content = String(formData.get("content") || "").trim().slice(0, 8000)
+
+  const rawDate = String(formData.get("sessionDate") || "").trim()
+  const sessionDate = rawDate ? new Date(`${rawDate}T12:00:00`) : new Date()
+  if (Number.isNaN(sessionDate.getTime())) throw new Error("Некорректная дата")
+
+  await prisma.sessionReport.create({
+    data: {
+      campaignId: campaign.id,
+      characterId: character.id,
+      authorId: session.user.id,
+      title,
+      content,
+      sessionDate,
+      status: "pending",
+    },
+  })
+
+  revalidatePath(`/${campaign.slug}`)
+  revalidatePath("/admin")
+}
+
+/** Админ одобряет отчёт и начисляет опыт (значение можно изменить). */
+export async function approveSessionReport(reportId: string, formData: FormData) {
+  const session = await requireAdmin()
+  const xp = parseXp(formData.get("xp"))
+
+  const report = await prisma.sessionReport.findUnique({
+    where: { id: reportId },
+    include: { campaign: true, character: true },
+  })
+  if (!report) throw new Error("Отчёт не найден")
+  if (report.status === "approved") throw new Error("Отчёт уже одобрен")
+
+  await prisma.$transaction(async (tx) => {
+    await tx.sessionReport.update({
+      where: { id: report.id },
+      data: {
+        status: "approved",
+        xpAwarded: xp,
+        reviewedById: session.user.id,
+        reviewedAt: new Date(),
+      },
+    })
+
+    if (xp > 0) {
+      await tx.character.update({
+        where: { id: report.characterId },
+        data: { experiencePoints: { increment: xp } },
+      })
+      await tx.xpEvent.create({
+        data: {
+          characterId: report.characterId,
+          amount: xp,
+          reason: report.title,
+          reportId: report.id,
+          createdById: session.user.id,
+        },
+      })
+    }
+  })
+
+  revalidatePath(`/${report.campaign.slug}`)
+  revalidatePath(`/${report.campaign.slug}/characters/${report.characterId}`)
+  revalidatePath("/admin")
+}
+
+export async function rejectSessionReport(reportId: string) {
+  const session = await requireAdmin()
+  const report = await prisma.sessionReport.findUnique({
+    where: { id: reportId },
+    include: { campaign: true },
+  })
+  if (!report) throw new Error("Отчёт не найден")
+  if (report.status === "approved") throw new Error("Одобренный отчёт нельзя отклонить")
+
+  await prisma.sessionReport.update({
+    where: { id: report.id },
+    data: {
+      status: "rejected",
+      reviewedById: session.user.id,
+      reviewedAt: new Date(),
+    },
+  })
+
+  revalidatePath(`/${report.campaign.slug}`)
+  revalidatePath("/admin")
+}
+
+export async function deleteSessionReport(reportId: string) {
+  await requireAdmin()
+  const report = await prisma.sessionReport.findUnique({
+    where: { id: reportId },
+    include: { campaign: true },
+  })
+  if (!report) throw new Error("Отчёт не найден")
+  if (report.status === "approved") throw new Error("Одобренный отчёт нельзя удалить")
+
+  await prisma.sessionReport.delete({ where: { id: report.id } })
+  revalidatePath(`/${report.campaign.slug}`)
+  revalidatePath("/admin")
+}
