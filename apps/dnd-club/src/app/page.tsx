@@ -46,9 +46,8 @@ export default async function Home() {
       },
     }),
     prisma.sessionReport.groupBy({
-      by: ["campaignId"],
+      by: ["campaignId", "sessionDate"],
       where: { status: "approved" },
-      _count: { _all: true },
       _sum: { xpAwarded: true },
     }),
   ])
@@ -60,12 +59,14 @@ export default async function Home() {
     })
   )
 
-  const reportStatsByCampaign = new Map(
-    reportStats.map((row) => [
-      row.campaignId,
-      { sessions: row._count._all, xp: row._sum.xpAwarded ?? 0 },
-    ])
-  )
+  // Отчёты создаются по одному на героя, поэтому сессии считаем по уникальным датам.
+  const reportStatsByCampaign = new Map<string, { sessions: number; xp: number }>()
+  for (const row of reportStats) {
+    const stats = reportStatsByCampaign.get(row.campaignId) ?? { sessions: 0, xp: 0 }
+    stats.sessions += 1
+    stats.xp += row._sum.xpAwarded ?? 0
+    reportStatsByCampaign.set(row.campaignId, stats)
+  }
 
   const summaryHeroRows: SummaryHero[] = summaryHeroes.map((hero) => ({
     id: hero.id,
