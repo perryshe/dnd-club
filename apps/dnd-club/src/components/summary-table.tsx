@@ -83,6 +83,9 @@ type CampaignSortKey =
 
 type SortState<T extends string> = { key: T; dir: "asc" | "desc" } | null
 
+/** По умолчанию герои идут по славе — самые активные сверху. */
+const defaultHeroSort: SortState<HeroSortKey> = { key: "sessions", dir: "desc" }
+
 const emptyHeroFilters: HeroFilters = {
   name: "",
   campaign: "",
@@ -112,31 +115,37 @@ const RANKS = [
     label: "Легенда",
     className:
       "border-amber-400/70 bg-gradient-to-r from-amber-500/20 to-orange-500/10 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.25)]",
+    starClass: "text-amber-300 drop-shadow-[0_0_4px_rgba(251,191,36,0.8)]",
   },
   {
     min: 4,
     label: "Ветеран",
     className: "border-purple-400/60 bg-purple-500/10 text-purple-200",
+    starClass: "text-purple-300 drop-shadow-[0_0_4px_rgba(192,132,252,0.7)]",
   },
   {
     min: 3,
     label: "Бывалый",
     className: "border-cyan-400/60 bg-cyan-500/10 text-cyan-200",
+    starClass: "text-cyan-300 drop-shadow-[0_0_4px_rgba(103,232,249,0.7)]",
   },
   {
     min: 2,
     label: "Искатель",
     className: "border-emerald-400/60 bg-emerald-500/10 text-emerald-200",
+    starClass: "text-emerald-300 drop-shadow-[0_0_4px_rgba(52,211,153,0.65)]",
   },
   {
     min: 1,
     label: "Новичок",
     className: "border-slate-500/70 bg-slate-600/20 text-slate-200",
+    starClass: "text-slate-200",
   },
   {
     min: 0,
     label: "Не в деле",
     className: "border-slate-700 bg-slate-800/40 text-slate-500",
+    starClass: "text-slate-600",
   },
 ]
 
@@ -144,9 +153,35 @@ function rankFor(sessions: number) {
   return RANKS.find((rank) => sessions >= rank.min) ?? RANKS[RANKS.length - 1]
 }
 
-function renownPips(sessions: number): string {
+function renownStars(sessions: number): boolean[] {
   const filled = Math.max(0, Math.min(5, sessions))
-  return "◆".repeat(filled) + "◇".repeat(5 - filled)
+  return Array.from({ length: 5 }, (_, index) => index < filled)
+}
+
+function RenownBadge({ sessions, active }: { sessions: number; active?: boolean }) {
+  const rank = rankFor(sessions)
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span
+        className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold sm:gap-1.5 sm:px-2 sm:text-[11px] ${rank.className}`}
+        title={`${rank.label}: участие в ${sessions} из 5 последних сессий`}
+      >
+        <span className="font-mono tracking-tight" aria-hidden="true">
+          {renownStars(sessions).map((filled, index) => (
+            <span key={index} className={filled ? rank.starClass : "text-slate-600"}>
+              {filled ? "★" : "☆"}
+            </span>
+          ))}
+        </span>
+        <span className="hidden sm:inline">{rank.label}</span>
+      </span>
+      {active && (
+        <span className="inline-block align-middle text-orange-400" title="Характеристики менялись после сессий">
+          <Flame size={13} className="inline" />
+        </span>
+      )}
+    </span>
+  )
 }
 
 function formatDate(value: string | null): string {
@@ -269,7 +304,7 @@ export default function SummaryTable({
   const [campaignQuery, setCampaignQuery] = useState("")
   const [heroFilters, setHeroFilters] = useState<HeroFilters>(emptyHeroFilters)
   const [campaignFilters, setCampaignFilters] = useState<CampaignFilters>(emptyCampaignFilters)
-  const [heroSort, setHeroSort] = useState<SortState<HeroSortKey>>(null)
+  const [heroSort, setHeroSort] = useState<SortState<HeroSortKey>>(defaultHeroSort)
   const [campaignSort, setCampaignSort] = useState<SortState<CampaignSortKey>>(null)
 
   function toggleHeroSort(key: HeroSortKey) {
@@ -357,8 +392,8 @@ export default function SummaryTable({
     }`
 
   const headClass =
-    "border-b border-slate-700 px-3 py-2 text-left text-xs font-mono uppercase tracking-wider text-slate-400"
-  const cellClass = "border-b border-slate-800 px-3 py-2 text-sm text-slate-300"
+    "border-b border-slate-700 px-2 py-2 text-left text-[10px] font-mono uppercase tracking-wider text-slate-400 sm:px-3 sm:text-xs"
+  const cellClass = "border-b border-slate-800 px-2 py-2 text-slate-300 sm:px-3"
   const filterCell = "border-b border-slate-800 px-2 py-1.5 align-top"
   const filterInput =
     "w-full min-w-0 rounded border border-slate-700 bg-slate-950/80 px-1.5 py-1 text-[11px] font-sans font-normal normal-case tracking-normal text-slate-200 outline-none placeholder:text-slate-600 focus:border-amber-500"
@@ -371,12 +406,14 @@ export default function SummaryTable({
   const activeFilterCount = tab === "heroes" ? heroFilterCount : campaignFilterCount
   const foundCount = tab === "heroes" ? filteredHeroes.length : filteredCampaigns.length
   const totalCount = tab === "heroes" ? heroes.length : campaigns.length
+  const heroSortIsDefault = heroSort?.key === "sessions" && heroSort.dir === "desc"
+  const resetDisabled = activeFilterCount === 0 && (tab === "heroes" ? heroSortIsDefault : !campaignSort)
 
   function resetFilters() {
     if (tab === "heroes") {
       setHeroQuery("")
       setHeroFilters(emptyHeroFilters)
-      setHeroSort(null)
+      setHeroSort(defaultHeroSort)
     } else {
       setCampaignQuery("")
       setCampaignFilters(emptyCampaignFilters)
@@ -385,12 +422,13 @@ export default function SummaryTable({
   }
 
   return (
-    <section className="container mx-auto max-w-5xl px-4 pt-12">
+    <section className="container mx-auto max-w-6xl px-4 pt-12">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="section-title-medieval text-2xl">Сводка клуба</h2>
           <p className="text-xs text-slate-500">
-            Общая информация по героям и кампаниям. Клик по заголовку — сортировка.
+            Общая информация по героям и кампаниям. По умолчанию — по славе, клик по заголовку меняет
+            сортировку.
           </p>
         </div>
         <div className="flex gap-2">
@@ -426,7 +464,7 @@ export default function SummaryTable({
         </button>
         <button
           type="button"
-          disabled={activeFilterCount === 0 && !heroSort && !campaignSort}
+          disabled={resetDisabled}
           onClick={resetFilters}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-300 transition enabled:hover:border-amber-600 enabled:hover:text-amber-200 disabled:opacity-40"
         >
@@ -473,29 +511,179 @@ export default function SummaryTable({
               />
             </label>
           )}
+
+          {/* На телефоне таблица превращается в карточки, поэтому фильтры по столбцам живут отдельно. */}
+          {tab === "heroes" ? (
+            <div className="mt-2 grid grid-cols-2 gap-2 md:hidden">
+              <input
+                value={heroFilters.campaign}
+                onChange={(event) => setHeroFilters((prev) => ({ ...prev, campaign: event.target.value }))}
+                placeholder="кампания"
+                className={filterInput}
+              />
+              <input
+                value={heroFilters.owner}
+                onChange={(event) => setHeroFilters((prev) => ({ ...prev, owner: event.target.value }))}
+                placeholder="игрок"
+                className={filterInput}
+              />
+              <input
+                value={heroFilters.klass}
+                onChange={(event) => setHeroFilters((prev) => ({ ...prev, klass: event.target.value }))}
+                placeholder="класс / раса"
+                className={filterInput}
+              />
+              <input
+                type="number"
+                min={0}
+                value={heroFilters.level}
+                onChange={(event) => setHeroFilters((prev) => ({ ...prev, level: event.target.value }))}
+                placeholder="уровень ≥"
+                className={filterInput}
+              />
+              <input
+                type="number"
+                min={0}
+                value={heroFilters.hp}
+                onChange={(event) => setHeroFilters((prev) => ({ ...prev, hp: event.target.value }))}
+                placeholder="HP ≥"
+                className={filterInput}
+              />
+              <input
+                type="number"
+                min={0}
+                value={heroFilters.ac}
+                onChange={(event) => setHeroFilters((prev) => ({ ...prev, ac: event.target.value }))}
+                placeholder="КД ≥"
+                className={filterInput}
+              />
+              <input
+                type="number"
+                min={0}
+                value={heroFilters.xp}
+                onChange={(event) => setHeroFilters((prev) => ({ ...prev, xp: event.target.value }))}
+                placeholder="XP ≥"
+                className={filterInput}
+              />
+              <input
+                type="number"
+                min={0}
+                value={heroFilters.gold}
+                onChange={(event) => setHeroFilters((prev) => ({ ...prev, gold: event.target.value }))}
+                placeholder="золото ≥"
+                className={filterInput}
+              />
+              <input
+                type="number"
+                min={0}
+                max={5}
+                value={heroFilters.renown}
+                onChange={(event) => setHeroFilters((prev) => ({ ...prev, renown: event.target.value }))}
+                placeholder="слава ≥"
+                className={filterInput}
+              />
+            </div>
+          ) : (
+            <div className="mt-2 grid grid-cols-2 gap-2 md:hidden">
+              <select
+                value={campaignFilters.kind}
+                onChange={(event) => setCampaignFilters((prev) => ({ ...prev, kind: event.target.value }))}
+                className={filterInput}
+              >
+                <option value="">все типы</option>
+                <option value="campaign">кампании</option>
+                <option value="oneshot">вылазки</option>
+              </select>
+              <input
+                type="number"
+                min={0}
+                value={campaignFilters.heroes}
+                onChange={(event) => setCampaignFilters((prev) => ({ ...prev, heroes: event.target.value }))}
+                placeholder="героев ≥"
+                className={filterInput}
+              />
+              <input
+                type="number"
+                min={0}
+                value={campaignFilters.sessions}
+                onChange={(event) => setCampaignFilters((prev) => ({ ...prev, sessions: event.target.value }))}
+                placeholder="сессий ≥"
+                className={filterInput}
+              />
+              <input
+                type="number"
+                min={0}
+                value={campaignFilters.xp}
+                onChange={(event) => setCampaignFilters((prev) => ({ ...prev, xp: event.target.value }))}
+                placeholder="XP ≥"
+                className={filterInput}
+              />
+              <input
+                value={campaignFilters.author}
+                onChange={(event) => setCampaignFilters((prev) => ({ ...prev, author: event.target.value }))}
+                placeholder="автор"
+                className={filterInput}
+              />
+              <input
+                type="date"
+                value={campaignFilters.lastSession}
+                onChange={(event) => setCampaignFilters((prev) => ({ ...prev, lastSession: event.target.value }))}
+                title="Последняя сессия не раньше этой даты"
+                className={filterInput}
+              />
+            </div>
+          )}
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-700/70 bg-slate-900/70">
+      <div className="overflow-hidden rounded-xl border border-slate-700/70 bg-slate-900/70">
         {tab === "heroes" ? (
           heroes.length === 0 ? (
             <p className="p-4 text-sm text-slate-500">Пока нет героев.</p>
           ) : filteredHeroes.length === 0 ? (
             <p className="p-4 text-sm text-slate-500">Под фильтры ничего не подходит.</p>
           ) : (
-            <table className="w-full min-w-[1020px]">
+            <>
+              <div className="divide-y divide-slate-800 md:hidden">
+                {filteredHeroes.map((hero) => (
+                  <div key={hero.id} className="p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <Link href={hero.href} className="block truncate font-semibold text-amber-100 hover:text-amber-300">
+                          {hero.name}
+                        </Link>
+                        <p className="truncate text-[11px] text-slate-500">
+                          {hero.campaignName} · {hero.charClass} / {hero.race}
+                        </p>
+                      </div>
+                      <RenownBadge sessions={hero.sessions} active={hero.active} />
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
+                      <span>Ур. {hero.level}</span>
+                      <span>HP {hero.hp}/{hero.maxHp}</span>
+                      <span>КД {hero.ac}</span>
+                      <span>XP {hero.xp}</span>
+                      <span className="text-amber-300/80">Золото {hero.gold}</span>
+                      <Link href={hero.href} className="ml-auto text-amber-400 hover:text-amber-200">
+                        Лист ↗
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <table className="hidden w-full table-fixed text-[13px] md:table">
               <thead>
                 <tr>
                   <th className={headClass}>
                     <SortButton label="Герой" active={heroSort?.key === "name"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("name")} />
                   </th>
-                  <th className={headClass}>
+                  <th className={`${headClass} hidden md:table-cell`}>
                     <SortButton label="Кампания" active={heroSort?.key === "campaign"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("campaign")} />
                   </th>
-                  <th className={headClass}>
+                  <th className={`${headClass} hidden lg:table-cell`}>
                     <SortButton label="Игрок" active={heroSort?.key === "owner"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("owner")} />
                   </th>
-                  <th className={headClass}>
+                  <th className={`${headClass} hidden lg:table-cell`}>
                     <SortButton label="Класс / раса" active={heroSort?.key === "klass"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("klass")} />
                   </th>
                   <th className={headClass}>
@@ -504,19 +692,19 @@ export default function SummaryTable({
                   <th className={headClass}>
                     <SortButton label="HP" active={heroSort?.key === "hp"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("hp")} />
                   </th>
-                  <th className={headClass}>
+                  <th className={`${headClass} hidden sm:table-cell`}>
                     <SortButton label="КД" active={heroSort?.key === "ac"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("ac")} />
                   </th>
-                  <th className={headClass}>
+                  <th className={`${headClass} hidden lg:table-cell`}>
                     <SortButton label="XP" active={heroSort?.key === "xp"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("xp")} />
                   </th>
-                  <th className={headClass}>
+                  <th className={`${headClass} hidden lg:table-cell`}>
                     <SortButton label="Золото" active={heroSort?.key === "gold"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("gold")} />
                   </th>
                   <th className={headClass}>
                     <SortButton label="Слава" active={heroSort?.key === "sessions"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("sessions")} title="Сортировать по славе (участию в сессиях)" />
                   </th>
-                  <th className={headClass} title="Прямая ссылка на героя">↗</th>
+                  <th className={`${headClass} text-center`} title="Прямая ссылка на героя">↗</th>
                 </tr>
                 {showFilters && (
                   <tr>
@@ -530,7 +718,7 @@ export default function SummaryTable({
                         className={filterInput}
                       />
                     </th>
-                    <th className={filterCell}>
+                    <th className={`${filterCell} hidden md:table-cell`}>
                       <input
                         value={heroFilters.campaign}
                         onChange={(event) =>
@@ -540,7 +728,7 @@ export default function SummaryTable({
                         className={filterInput}
                       />
                     </th>
-                    <th className={filterCell}>
+                    <th className={`${filterCell} hidden lg:table-cell`}>
                       <input
                         value={heroFilters.owner}
                         onChange={(event) =>
@@ -550,7 +738,7 @@ export default function SummaryTable({
                         className={filterInput}
                       />
                     </th>
-                    <th className={filterCell}>
+                    <th className={`${filterCell} hidden lg:table-cell`}>
                       <input
                         value={heroFilters.klass}
                         onChange={(event) =>
@@ -584,7 +772,7 @@ export default function SummaryTable({
                         className={filterInput}
                       />
                     </th>
-                    <th className={filterCell}>
+                    <th className={`${filterCell} hidden sm:table-cell`}>
                       <input
                         type="number"
                         min={0}
@@ -596,7 +784,7 @@ export default function SummaryTable({
                         className={filterInput}
                       />
                     </th>
-                    <th className={filterCell}>
+                    <th className={`${filterCell} hidden lg:table-cell`}>
                       <input
                         type="number"
                         min={0}
@@ -608,7 +796,7 @@ export default function SummaryTable({
                         className={filterInput}
                       />
                     </th>
-                    <th className={filterCell}>
+                    <th className={`${filterCell} hidden lg:table-cell`}>
                       <input
                         type="number"
                         min={0}
@@ -638,82 +826,96 @@ export default function SummaryTable({
                 )}
               </thead>
               <tbody>
-                {filteredHeroes.map((hero) => (
+                {filteredHeroes.map((hero) => {
+                  return (
                   <tr key={hero.id} className="hover:bg-slate-800/50">
                     <td className={`${cellClass} font-semibold`}>
-                      <Link href={hero.href} className="text-amber-100 hover:text-amber-300">
+                      <Link href={hero.href} className="block truncate text-amber-100 hover:text-amber-300">
                         {hero.name}
                       </Link>
+                      <div className="truncate text-[10px] font-normal text-slate-500 lg:hidden">
+                        <span className="md:hidden">{hero.campaignName} · </span>
+                        {hero.charClass}
+                      </div>
                     </td>
-                    <td className={cellClass}>{hero.campaignName}</td>
-                    <td className={cellClass}>{hero.ownerName}</td>
-                    <td className={cellClass}>
+                    <td className={`${cellClass} hidden truncate md:table-cell`} title={hero.campaignName}>
+                      {hero.campaignName}
+                    </td>
+                    <td className={`${cellClass} hidden truncate lg:table-cell`} title={hero.ownerName}>
+                      {hero.ownerName}
+                    </td>
+                    <td className={`${cellClass} hidden truncate lg:table-cell`} title={`${hero.charClass} / ${hero.race}`}>
                       {hero.charClass} / {hero.race}
                     </td>
                     <td className={cellClass}>{hero.level}</td>
-                    <td className={cellClass}>
+                    <td className={`${cellClass} whitespace-nowrap`}>
                       {hero.hp}/{hero.maxHp}
                     </td>
-                    <td className={cellClass}>{hero.ac}</td>
-                    <td className={cellClass}>{hero.xp}</td>
-                    <td className={cellClass}>{hero.gold}</td>
+                    <td className={`${cellClass} hidden sm:table-cell`}>{hero.ac}</td>
+                    <td className={`${cellClass} hidden lg:table-cell`}>{hero.xp}</td>
+                    <td className={`${cellClass} hidden lg:table-cell`}>{hero.gold}</td>
                     <td className={`${cellClass} whitespace-nowrap`}>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${rankFor(hero.sessions).className}`}
-                        title={`Участие в ${hero.sessions} из 5 последних сессий`}
-                      >
-                        <span className="font-mono tracking-tighter" aria-hidden="true">
-                          {renownPips(hero.sessions)}
-                        </span>
-                        {rankFor(hero.sessions).label}
-                      </span>
-                      {hero.active && (
-                        <span
-                          className="ml-1 inline-block align-middle text-orange-400"
-                          title="Характеристики менялись после сессий"
-                        >
-                          <Flame size={13} className="inline" />
-                        </span>
-                      )}
+                      <RenownBadge sessions={hero.sessions} active={hero.active} />
                     </td>
                     <td className={`${cellClass} text-center`}>
                       <Link
                         href={hero.href}
                         title="Открыть лист героя"
-                        className="inline-flex rounded p-1 text-amber-400 transition hover:bg-amber-900/40 hover:text-amber-200"
+                        className="inline-flex rounded p-0.5 text-amber-400 transition hover:bg-amber-900/40 hover:text-amber-200 sm:p-1"
                       >
                         <ExternalLink size={14} />
                       </Link>
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
-            </table>
+              </table>
+            </>
           )
         ) : campaigns.length === 0 ? (
           <p className="p-4 text-sm text-slate-500">Пока нет кампаний.</p>
         ) : filteredCampaigns.length === 0 ? (
           <p className="p-4 text-sm text-slate-500">Под фильтры ничего не подходит.</p>
         ) : (
-          <table className="w-full min-w-[860px]">
+          <>
+            <div className="divide-y divide-slate-800 md:hidden">
+              {filteredCampaigns.map((campaign) => (
+                <div key={campaign.id} className="p-3">
+                  <Link href={`/${campaign.slug}`} className="block truncate font-semibold text-amber-100 hover:text-amber-300">
+                    {campaign.name}
+                  </Link>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                    {campaign.kind === "oneshot" ? "Вылазка" : "Кампания"} · героев: {campaign.heroes} · автор:{" "}
+                    {campaign.createdBy}
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
+                    <span>Сессий: {campaign.sessions}</span>
+                    <span className="text-amber-300/80">XP: {campaign.xp}</span>
+                    <span className="ml-auto">Последняя: {formatDate(campaign.lastSession)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <table className="hidden w-full table-fixed text-[13px] md:table">
             <thead>
               <tr>
                 <th className={headClass}>
                   <SortButton label="Кампания" active={campaignSort?.key === "name"} dir={campaignSort?.dir ?? "asc"} onClick={() => toggleCampaignSort("name")} />
                 </th>
-                <th className={headClass}>
+                <th className={`${headClass} hidden sm:table-cell`}>
                   <SortButton label="Тип" active={campaignSort?.key === "kind"} dir={campaignSort?.dir ?? "asc"} onClick={() => toggleCampaignSort("kind")} />
                 </th>
-                <th className={headClass}>
+                <th className={`${headClass} hidden md:table-cell`}>
                   <SortButton label="Героев" active={campaignSort?.key === "heroes"} dir={campaignSort?.dir ?? "asc"} onClick={() => toggleCampaignSort("heroes")} />
                 </th>
                 <th className={headClass}>
                   <SortButton label="Сессий" active={campaignSort?.key === "sessions"} dir={campaignSort?.dir ?? "asc"} onClick={() => toggleCampaignSort("sessions")} />
                 </th>
-                <th className={headClass}>
+                <th className={`${headClass} hidden lg:table-cell`}>
                   <SortButton label="XP всего" active={campaignSort?.key === "xp"} dir={campaignSort?.dir ?? "asc"} onClick={() => toggleCampaignSort("xp")} />
                 </th>
-                <th className={headClass}>
+                <th className={`${headClass} hidden lg:table-cell`}>
                   <SortButton label="Автор" active={campaignSort?.key === "createdBy"} dir={campaignSort?.dir ?? "asc"} onClick={() => toggleCampaignSort("createdBy")} />
                 </th>
                 <th className={headClass}>
@@ -732,7 +934,7 @@ export default function SummaryTable({
                       className={filterInput}
                     />
                   </th>
-                  <th className={filterCell}>
+                  <th className={`${filterCell} hidden sm:table-cell`}>
                     <select
                       value={campaignFilters.kind}
                       onChange={(event) =>
@@ -745,7 +947,7 @@ export default function SummaryTable({
                       <option value="oneshot">вылазки</option>
                     </select>
                   </th>
-                  <th className={filterCell}>
+                  <th className={`${filterCell} hidden md:table-cell`}>
                     <input
                       type="number"
                       min={0}
@@ -769,7 +971,7 @@ export default function SummaryTable({
                       className={filterInput}
                     />
                   </th>
-                  <th className={filterCell}>
+                  <th className={`${filterCell} hidden lg:table-cell`}>
                     <input
                       type="number"
                       min={0}
@@ -781,7 +983,7 @@ export default function SummaryTable({
                       className={filterInput}
                     />
                   </th>
-                  <th className={filterCell}>
+                  <th className={`${filterCell} hidden lg:table-cell`}>
                     <input
                       value={campaignFilters.author}
                       onChange={(event) =>
@@ -809,32 +1011,33 @@ export default function SummaryTable({
               {filteredCampaigns.map((campaign) => (
                 <tr key={campaign.id} className="hover:bg-slate-800/50">
                   <td className={`${cellClass} font-semibold`}>
-                    <Link href={`/${campaign.slug}`} className="text-amber-100 hover:text-amber-300">
+                    <Link href={`/${campaign.slug}`} className="block truncate text-amber-100 hover:text-amber-300">
                       {campaign.name}
                     </Link>
+                    <div className="truncate text-[10px] font-normal text-slate-500 md:hidden">
+                      {campaign.kind === "oneshot" ? "Вылазка" : "Кампания"} · героев: {campaign.heroes}
+                    </div>
                   </td>
-                  <td className={cellClass}>{campaign.kind === "oneshot" ? "Вылазка" : "Кампания"}</td>
-                  <td className={cellClass}>{campaign.heroes}</td>
+                  <td className={`${cellClass} hidden truncate sm:table-cell`}>
+                    {campaign.kind === "oneshot" ? "Вылазка" : "Кампания"}
+                  </td>
+                  <td className={`${cellClass} hidden md:table-cell`}>{campaign.heroes}</td>
                   <td className={cellClass}>{campaign.sessions}</td>
-                  <td className={cellClass}>{campaign.xp}</td>
-                  <td className={cellClass}>{campaign.createdBy}</td>
-                  <td className={cellClass}>{formatDate(campaign.lastSession)}</td>
+                  <td className={`${cellClass} hidden lg:table-cell`}>{campaign.xp}</td>
+                  <td className={`${cellClass} hidden truncate lg:table-cell`} title={campaign.createdBy}>
+                    {campaign.createdBy}
+                  </td>
+                  <td className={`${cellClass} whitespace-nowrap`}>{formatDate(campaign.lastSession)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </>
         )}
       </div>
       <p className="mt-2 text-right text-xs text-slate-500">
         Героев: {heroes.length} · Кампаний: {campaigns.length}
       </p>
-      {tab === "heroes" && (
-        <p className="mt-1 text-right text-xs text-slate-500">
-          Слава: ◆ — участие в одной из 5 последних проведённых сессий из летописи, ранг растёт с
-          числом сессий.{" "}
-          <Flame size={11} className="inline text-orange-400" /> — характеристики менялись.
-        </p>
-      )}
     </section>
   )
 }
