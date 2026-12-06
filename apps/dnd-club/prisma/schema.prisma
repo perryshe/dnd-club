@@ -22,6 +22,7 @@ model User {
   password  String
   role      Role     @default(pending)
   createdAt DateTime @default(now()) @map("created_at")
+  lastSeenAt DateTime? @map("last_seen_at")
 
   characters Character[]
   gallery    Gallery[]

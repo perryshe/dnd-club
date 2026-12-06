@@ -1,9 +1,11 @@
 import type { Metadata } from "next"
 import { SessionProvider } from "next-auth/react"
 import { auth } from "@/lib/auth"
+import { prisma } from "@/lib/prisma"
 import "./globals.css"
 import Link from "next/link"
 import SignOutButton from "@/components/signout-button"
+import OnlineIndicator, { type OnlineUser } from "@/components/online-indicator"
 import ClubNav from "club-nav"
 import { Cpu } from "lucide-react"
 
@@ -13,6 +15,9 @@ export const metadata: Metadata = {
   icons: "/favicon21.jpg",
 }
 
+const ONLINE_WINDOW_MS = 5 * 60 * 1000
+const SEEN_THROTTLE_MS = 2 * 60 * 1000
+
 export default async function RootLayout({
   children,
 }: {
@@ -20,8 +25,38 @@ export default async function RootLayout({
 }) {
   const session = await auth()
 
+  let onlineUsers: OnlineUser[] = []
+  if (session?.user?.id) {
+    const now = new Date()
+    try {
+      // Пишем отметку не чаще раза в 2 минуты, чтобы не дёргать БД на каждый запрос.
+      await prisma.user.updateMany({
+        where: {
+          id: session.user.id,
+          OR: [
+            { lastSeenAt: null },
+            { lastSeenAt: { lt: new Date(now.getTime() - SEEN_THROTTLE_MS) } },
+          ],
+        },
+        data: { lastSeenAt: now },
+      })
+    } catch {}
+    try {
+      onlineUsers = await prisma.user.findMany({
+        where: {
+          role: { not: "pending" },
+          lastSeenAt: { gte: new Date(now.getTime() - ONLINE_WINDOW_MS) },
+        },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, schoolNick: true },
+        take: 50,
+      })
+    } catch {}
+  }
+
   const navActions = session?.user ? (
     <>
+      <OnlineIndicator users={onlineUsers} />
       <Link href="/guide" className="text-sm text-slate-400 hover:text-white transition">Гайд</Link>
       {(session.user.role === "admin" || session.user.role === "sadmin") && (
         <Link href="/admin" className="text-sm text-slate-400 hover:text-white transition">Админ</Link>
