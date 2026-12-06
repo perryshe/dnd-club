@@ -6,6 +6,7 @@ import { ArrowLeft, Users, Map as MapIcon, Image, Scroll, BookOpen } from "lucid
 import DeleteCharacterButton from "@/components/delete-character-button"
 import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList } from "@/components/campaign-admin"
 import GalleryLightbox from "@/components/gallery-lightbox"
+import MediaSections, { type MediaSection } from "@/components/media-sections"
 
 export default async function ShardsPage() {
   const session = await auth()
@@ -41,6 +42,74 @@ export default async function ShardsPage() {
 
   const imageRules = rules.filter((r) => r.type === "image")
   const pdfRules = rules.filter((r) => r.type === "pdf")
+
+  const mediaItems: MediaSection[] = [
+    ...(isApproved
+      ? [{
+          id: "rules",
+          title: "Правила",
+          icon: "[!]",
+          count: rules.length,
+          content: (
+            <div className="font-mono">
+              {isAdmin && <div className="mb-4"><RuleForm slug="shards" /></div>}
+              {imageRules.length > 0 && (
+                <>
+                  <h3 className="text-xs tracking-widest text-cyan-300/90 uppercase mb-4">// Images //</h3>
+                  <GalleryLightbox images={imageRules.map((r) => ({ id: r.id, url: r.url, caption: r.title }))} kind="rule" isAdmin={isAdmin} maxVisible={4} />
+                </>
+              )}
+              {pdfRules.length > 0 && (
+                <>
+                  {imageRules.length > 0 && <div className="cyber-divider my-6" />}
+                  <h3 className="text-xs tracking-widest text-cyan-300/90 uppercase mb-4">// PDF //</h3>
+                  <PdfRuleList rules={pdfRules} isAdmin={isAdmin} />
+                </>
+              )}
+              {rules.length === 0 && <p className="text-slate-400">// Система: правила не найдены, проверьте свой интерфейс</p>}
+            </div>
+          ),
+        }]
+      : []),
+    {
+      id: "maps",
+      title: "Карты",
+      icon: "[#]",
+      count: maps.length,
+      content: (
+        <div className="font-mono">
+          {isAdmin && <div className="mb-4"><MapForm slug="shards" /></div>}
+          {maps.length === 0 ? (
+            <p className="text-slate-400">// Система: карты не найдены, проверьте свой интерфейс</p>
+          ) : (
+            <GalleryLightbox
+              images={maps.map((m) => ({ id: m.id, url: m.url, caption: m.name }))}
+              kind="map"
+              isAdmin={isAdmin}
+              maxVisible={4}
+            />
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "gallery",
+      title: "Галерея",
+      icon: "[@]",
+      count: gallery.length,
+      content: (
+        <div>
+          {isApproved && <div className="mb-4"><GalleryForm slug="shards" /></div>}
+          <GalleryLightbox
+            images={gallery.map((g) => ({ id: g.id, url: g.url, caption: g.caption }))}
+            kind="gallery"
+            isAdmin={isApproved}
+            maxVisible={4}
+          />
+        </div>
+      ),
+    },
+  ]
 
   return (
     <div className="min-h-screen text-white">
@@ -147,75 +216,8 @@ export default async function ShardsPage() {
           )}
         </section>
 
-        {isApproved && (
-        <section id="rules">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="section-title-neon text-2xl flex items-center gap-3 font-mono">
-              <span className="text-cyan-600/40">[!]</span>
-              Правила
-            </h2>
-            {isAdmin && <RuleForm slug="shards" />}
-          </div>
-          <div className="cyber-divider mb-6" />
-
-          {imageRules.length > 0 && (
-            <>
-              <h3 className="text-xs font-mono tracking-widest text-cyan-600/80 uppercase mb-4">// Images //</h3>
-              <GalleryLightbox images={imageRules.map((r) => ({ id: r.id, url: r.url, caption: r.title }))} kind="rule" isAdmin={isAdmin} maxVisible={4} />
-            </>
-          )}
-
-          {pdfRules.length > 0 && (
-            <>
-              {imageRules.length > 0 && <div className="cyber-divider my-6" />}
-              <h3 className="text-xs font-mono tracking-widest text-cyan-600/80 uppercase mb-4">// PDF //</h3>
-              <PdfRuleList rules={pdfRules} isAdmin={isAdmin} />
-            </>
-          )}
-
-          {rules.length === 0 && <p className="text-slate-500 font-mono">// Система: правила не найдены, проверьте свой интерфейс</p>}
-        </section>
-        )}
-
-        {/* === MAPS === */}
-        <section id="maps">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="section-title-neon text-2xl flex items-center gap-3 font-mono">
-              <span className="text-cyan-600/40">[#]</span>
-              Карты
-            </h2>
-            {isAdmin && <MapForm slug="shards" />}
-          </div>
-          <div className="cyber-divider mb-6" />
-          {maps.length === 0 ? (
-            <p className="text-slate-500 font-mono">// Система: карты не найдены, проверьте свой интерфейс</p>
-          ) : (
-              <GalleryLightbox
-                images={maps.map((m) => ({ id: m.id, url: m.url, caption: m.name }))}
-                kind="map"
-                isAdmin={isAdmin}
-                maxVisible={4}
-              />
-          )}
-        </section>
-
-        {/* === GALLERY === */}
-        <section id="gallery">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="section-title-neon text-2xl flex items-center gap-3 font-mono">
-              <span className="text-cyan-600/40">[@]</span>
-              Галерея
-            </h2>
-            {isApproved && <GalleryForm slug="shards" />}
-          </div>
-          <div className="cyber-divider mb-6" />
-          <GalleryLightbox
-            images={gallery.map((g) => ({ id: g.id, url: g.url, caption: g.caption }))}
-            kind="gallery"
-            isAdmin={isApproved}
-            maxVisible={4}
-          />
-        </section>
+        {/* === RULES / MAPS / GALLERY — одной строкой === */}
+        <MediaSections items={mediaItems} accent="cyan" />
 
         {/* === GUIDE (перед летописью) === */}
         <Link

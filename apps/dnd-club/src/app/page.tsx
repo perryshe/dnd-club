@@ -17,8 +17,8 @@ export default async function Home() {
         href={`/${hero.campaign.slug}`}
         className={`group block rounded-xl border-2 p-4 transition ${
           isDeadBand
-            ? "border-amber-900/40 bg-slate-900 hover:border-amber-500/70 hover:shadow-lg hover:shadow-amber-900/20"
-            : "border-cyan-900/40 bg-slate-900 hover:border-cyan-500/70 hover:shadow-lg hover:shadow-cyan-900/20"
+            ? "border-amber-700/60 bg-slate-900 hover:border-amber-400 hover:shadow-lg hover:shadow-amber-900/30"
+            : "border-cyan-700/60 bg-slate-900 hover:border-cyan-400 hover:shadow-lg hover:shadow-cyan-900/30"
         }`}
       >
         <div className="flex items-center gap-4">
@@ -37,13 +37,13 @@ export default async function Home() {
           )}
           <div className="min-w-0">
             <div className="text-base font-bold text-white truncate">{hero.name}</div>
-            <div className="text-sm text-slate-400 font-mono truncate">
+            <div className="text-sm text-slate-200 font-mono truncate">
               {hero.race} {hero.class} {hero.level}
             </div>
             <div className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider font-semibold ${
               isDeadBand
-                ? "bg-amber-900/60 text-amber-300"
-                : "bg-cyan-900/60 text-cyan-300"
+                ? "bg-amber-800/80 text-amber-100"
+                : "bg-cyan-800/80 text-cyan-100"
             }`}>
               {hero.campaign.name}
             </div>
@@ -78,8 +78,8 @@ export default async function Home() {
           club="d21"
           rightContent={heroCards ? (
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-amber-500/40 bg-amber-950/70 text-amber-300 text-[10px] font-mono tracking-[0.25em] uppercase mb-4">
-                <Users size={12} className="text-amber-400" />
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-amber-400/60 bg-slate-950/80 text-amber-200 text-[10px] font-mono tracking-[0.25em] uppercase mb-4">
+                <Users size={12} className="text-amber-300" />
                 Последние герои
               </div>
               {heroCards}
@@ -88,7 +88,7 @@ export default async function Home() {
         />
 
           {/* Campaign cards */}
-          <div className="grid md:grid-cols-2 gap-8 max-w-5xl mx-auto pb-16">
+          <div className="grid md:grid-cols-2 gap-8 max-w-5xl mx-auto pb-12">
             {/* Dead Band — medieval */}
             <Link
               href="/dead-band"
@@ -110,7 +110,7 @@ export default async function Home() {
                     <Sword className="text-amber-400" size={28} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs text-amber-600/80 font-mono tracking-widest uppercase text-left">Company</p>
+                    <p className="text-xs text-amber-300/90 font-mono tracking-widest uppercase text-left">Company</p>
                     <h3 className="text-2xl font-black text-left">
                       <span className="bg-gradient-to-r from-amber-300 to-amber-500 bg-clip-text text-transparent">
                         The Dead Band
@@ -120,7 +120,7 @@ export default async function Home() {
                 </div>
                 <div>
                   <div className="w-12 h-0.5 bg-gradient-to-r from-amber-500 to-transparent mb-3" />
-                  <p className="text-slate-400 leading-relaxed text-left text-sm">
+                  <p className="text-slate-200/90 leading-relaxed text-left text-sm">
                     Серия сюжетных ролевых событий в сеттинге Средиземья эпохи Второй Великой войны,
                     где отряд наёмников-попаданцев выполняет опасные задания.
                   </p>
@@ -162,12 +162,12 @@ export default async function Home() {
                         {/* Shards of Night City  */}
                       </span>
                     </h3>
-                    <p className="text-xs text-cyan-600/80 font-mono tracking-widest uppercase text-left">Company</p>
+                    <p className="text-xs text-cyan-300/90 font-mono tracking-widest uppercase text-left">Company</p>
                   </div>
                 </div>
                 <div>
                   <div className="w-12 h-0.5 bg-gradient-to-r from-cyan-500 to-transparent mb-3" />
-                  <p className="text-slate-400 leading-relaxed text-left text-sm">
+                  <p className="text-slate-200/90 leading-relaxed text-left text-sm">
                     Те, кто выкупает битые нейротреки, продаёт чужие воспоминания и иногда
                     собирает человека заново из осколков того, кем он был.
                   </p>
@@ -180,29 +180,30 @@ export default async function Home() {
             </Link>
           </div>
 
-          {/* Guide banner — свиток новичка */}
-          <div className="max-w-5xl mx-auto pt-8">
-            <Link
-              href="/guide"
-              className="group block relative overflow-hidden rounded-2xl border-2 border-amber-800/40 bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-950 p-5 sm:p-6 transition hover:border-amber-500/70 hover:shadow-xl hover:shadow-amber-900/20"
-            >
-              <div className="absolute -right-4 -top-6 text-8xl opacity-10 select-none pointer-events-none">📜</div>
-              <div className="relative flex items-start gap-4">
-                <div className="p-3 rounded-xl bg-amber-900/40 border border-amber-700/30 text-amber-400">
-                  <Scroll size={26} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-mono tracking-widest uppercase text-amber-600/80">Свиток новичка</p>
-                  <h2 className="text-xl font-black text-amber-200">Гайд: как играть</h2>
-                  <p className="text-sm text-slate-400 mt-1">
-                    Какой кубик кидать, что прибавлять и что значат числа на листе. С мини-тренажёром.
-                  </p>
-                </div>
-                <span className="ml-auto self-center text-amber-400 group-hover:translate-x-1 transition">→</span>
-              </div>
-            </Link>
-          </div>
       </div>
+
+      {/* Guide banner — отдельный блок, чтобы не лип к подвалу */}
+      <section className="container mx-auto px-4 pt-12 pb-4 max-w-5xl">
+        <Link
+          href="/guide"
+          className="group block relative overflow-hidden rounded-2xl border-2 border-amber-800/40 bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-950 p-5 sm:p-6 transition hover:border-amber-500/70 hover:shadow-xl hover:shadow-amber-900/20"
+        >
+          <div className="absolute -right-4 -top-6 text-8xl opacity-10 select-none pointer-events-none">📜</div>
+          <div className="relative flex items-start gap-4">
+            <div className="p-3 rounded-xl bg-amber-900/40 border border-amber-700/30 text-amber-400">
+              <Scroll size={26} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-mono tracking-widest uppercase text-amber-300/90">Свиток новичка</p>
+              <h2 className="text-xl font-black text-amber-100">Гайд: как играть</h2>
+              <p className="text-sm text-slate-300 mt-1">
+                Какой кубик кидать, что прибавлять и что значат числа на листе. С мини-тренажёром.
+              </p>
+            </div>
+            <span className="ml-auto self-center text-amber-400 group-hover:translate-x-1 transition">→</span>
+          </div>
+        </Link>
+      </section>
 
       {/* Divider */}
       <div className="container mx-auto px-4">

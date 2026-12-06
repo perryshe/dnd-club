@@ -6,6 +6,7 @@ import { ArrowLeft, Sword, Scroll } from "lucide-react"
 import DeleteCharacterButton from "@/components/delete-character-button"
 import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList } from "@/components/campaign-admin"
 import GalleryLightbox from "@/components/gallery-lightbox"
+import MediaSections, { type MediaSection } from "@/components/media-sections"
 
 export default async function DeadBandPage() {
   const session = await auth()
@@ -41,6 +42,74 @@ export default async function DeadBandPage() {
 
   const imageRules = rules.filter((r: any) => r.type === "image")
   const pdfRules = rules.filter((r: any) => r.type === "pdf")
+
+  const mediaItems: MediaSection[] = [
+    ...(isApproved
+      ? [{
+          id: "rules",
+          title: "Правила",
+          icon: "📜",
+          count: rules.length,
+          content: (
+            <div>
+              {isAdmin && <div className="mb-4"><RuleForm slug="dead-band" /></div>}
+              {imageRules.length > 0 && (
+                <>
+                  <h3 className="text-sm font-mono tracking-widest text-amber-300/90 uppercase mb-4">Изображения</h3>
+                  <GalleryLightbox images={imageRules.map((r: any) => ({ id: r.id, url: r.url, caption: r.title }))} kind="rule" isAdmin={isAdmin} maxVisible={4} />
+                </>
+              )}
+              {pdfRules.length > 0 && (
+                <>
+                  {imageRules.length > 0 && <div className="medieval-divider my-6" />}
+                  <h3 className="text-sm font-mono tracking-widest text-amber-300/90 uppercase mb-4">PDF</h3>
+                  <PdfRuleList rules={pdfRules} isAdmin={isAdmin} />
+                </>
+              )}
+              {rules.length === 0 && <p className="text-slate-400">Пока нет правил</p>}
+            </div>
+          ),
+        }]
+      : []),
+    {
+      id: "maps",
+      title: "Карты",
+      icon: "🗺",
+      count: maps.length,
+      content: (
+        <div>
+          {isAdmin && <div className="mb-4"><MapForm slug="dead-band" /></div>}
+          {maps.length === 0 ? (
+            <p className="text-slate-400">Пока нет карт</p>
+          ) : (
+            <GalleryLightbox
+              images={maps.map((m: any) => ({ id: m.id, url: m.url, caption: m.name }))}
+              kind="map"
+              isAdmin={isAdmin}
+              maxVisible={4}
+            />
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "gallery",
+      title: "Галерея",
+      icon: "🖼",
+      count: gallery.length,
+      content: (
+        <div>
+          {isApproved && <div className="mb-4"><GalleryForm slug="dead-band" /></div>}
+          <GalleryLightbox
+            images={gallery.map((g: any) => ({ id: g.id, url: g.url, caption: g.caption }))}
+            kind="gallery"
+            isAdmin={isApproved}
+            maxVisible={4}
+          />
+        </div>
+      ),
+    },
+  ]
 
   return (
     <div className="min-h-screen text-white">
@@ -142,75 +211,8 @@ export default async function DeadBandPage() {
           )}
         </section>
 
-        {isApproved && (
-        <section id="rules">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="section-title-medieval text-2xl flex items-center gap-3">
-              <span className="text-amber-600/40 text-xl">📜</span>
-              Правила
-            </h2>
-            {isAdmin && <RuleForm slug="dead-band" />}
-          </div>
-          <div className="medieval-divider mb-6" />
-
-          {imageRules.length > 0 && (
-            <>
-              <h3 className="text-sm font-mono tracking-widest text-amber-600/80 uppercase mb-4">Изображения</h3>
-              <GalleryLightbox images={imageRules.map((r) => ({ id: r.id, url: r.url, caption: r.title }))} kind="rule" isAdmin={isAdmin} maxVisible={4} />
-            </>
-          )}
-
-          {pdfRules.length > 0 && (
-            <>
-              {imageRules.length > 0 && <div className="medieval-divider my-6" />}
-              <h3 className="text-sm font-mono tracking-widest text-amber-600/80 uppercase mb-4">PDF</h3>
-              <PdfRuleList rules={pdfRules} isAdmin={isAdmin} />
-            </>
-          )}
-
-          {rules.length === 0 && <p className="text-slate-500">Пока нет правил</p>}
-        </section>
-        )}
-
-        {/* === MAPS === */}
-        <section id="maps">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="section-title-medieval text-2xl flex items-center gap-3">
-              <span className="text-amber-600/40 text-xl">🗺</span>
-              Карты
-            </h2>
-            {isAdmin && <MapForm slug="dead-band" />}
-          </div>
-          <div className="medieval-divider mb-6" />
-          {maps.length === 0 ? (
-            <p className="text-slate-500">Пока нет карт</p>
-          ) : (
-              <GalleryLightbox
-                images={maps.map((m) => ({ id: m.id, url: m.url, caption: m.name }))}
-                kind="map"
-                isAdmin={isAdmin}
-                maxVisible={4}
-              />
-          )}
-        </section>
-
-        {/* === GALLERY === */}
-        <section id="gallery">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="section-title-medieval text-2xl flex items-center gap-3">
-              <span className="text-amber-600/40 text-xl">🖼</span>
-              Галерея
-            </h2>
-            {isApproved && <GalleryForm slug="dead-band" />}
-          </div>
-          <div className="medieval-divider mb-6" />
-          <GalleryLightbox
-            images={gallery.map((g) => ({ id: g.id, url: g.url, caption: g.caption }))}
-            kind="gallery"
-            isAdmin={isApproved}
-            maxVisible={4}
-          />
-        </section>
+        {/* === RULES / MAPS / GALLERY — одной строкой === */}
+        <MediaSections items={mediaItems} />
 
         {/* === GUIDE (перед летописью) === */}
         <Link

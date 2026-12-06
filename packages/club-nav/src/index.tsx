@@ -56,10 +56,10 @@ const clubStyles: Record<ClubIdMain, {
   telegram: string
 }> = {
   d21: {
-    title: "bg-gradient-to-r from-amber-300 via-amber-500 to-orange-600 bg-clip-text text-transparent",
-    badge: "border-amber-500/40 bg-amber-950/70 text-amber-300",
-    link: "text-amber-300 hover:text-amber-200",
-    linkSep: "text-amber-700",
+    title: "bg-gradient-to-r from-amber-200 via-amber-300 to-orange-500 bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]",
+    badge: "border-amber-400/60 bg-slate-950/80 text-amber-200",
+    link: "text-amber-200 hover:text-amber-100",
+    linkSep: "text-amber-500",
     telegram: "bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 shadow-amber-900/30",
   },
 }
