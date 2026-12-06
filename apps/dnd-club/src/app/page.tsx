@@ -104,6 +104,26 @@ export default async function Home() {
 
   function HeroCard({ hero }: { hero: typeof recentHeroes[number] }) {
     const isDeadBand = hero.campaign.slug === "dead-band"
+    const hoverHero = {
+      name: hero.name,
+      avatarUrl: hero.avatarUrl,
+      race: hero.race,
+      class: hero.class,
+      level: hero.level,
+      background: hero.background,
+      alignment: hero.alignment,
+      experiencePoints: hero.experiencePoints,
+      gold: hero.gold,
+      hp: hero.hp,
+      maxHp: hero.maxHp,
+      tempHp: hero.tempHp,
+      ac: hero.ac,
+      speed: hero.speed,
+      inspiration: hero.inspiration,
+      stats: hero.stats,
+      backstory: hero.backstory,
+      notes: hero.notes,
+    }
     return (
       <div className="relative">
       <Link
@@ -143,7 +163,7 @@ export default async function Home() {
           </div>
         </div>
       </Link>
-      <HeroHoverPanel hero={hero} accent={isDeadBand ? "amber" : "cyan"} />
+      <HeroHoverPanel hero={hoverHero} accent={isDeadBand ? "amber" : "cyan"} />
       </div>
     )
   }

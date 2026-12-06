@@ -132,8 +132,10 @@ jobs:
           cd /home/club/Club
           docker compose -f docker-compose.prod.yml up -d --remove-orphans
 
+      # Always sync when dnd-club is rebuilt: `db push` is idempotent, and an
+      # earlier failed deploy may have skipped it even though the schema changed.
       - name: Sync Prisma schema
-        if: steps.changes.outputs.dnd == 'true' && steps.changes.outputs.prisma == 'true'
+        if: steps.changes.outputs.dnd == 'true'
         run: |
           cd /home/club/Club
           for i in $(seq 1 30); do
@@ -144,7 +146,7 @@ jobs:
           docker compose -f docker-compose.prod.yml exec -T dnd-club npx prisma db push --skip-generate
 
       - name: Seed first one-shot
-        if: steps.changes.outputs.dnd == 'true' && steps.changes.outputs.prisma == 'true'
+        if: steps.changes.outputs.dnd == 'true'
         run: |
           cd /home/club/Club
           docker compose -f docker-compose.prod.yml exec -T dnd-club node prisma/seed-oneshot.mjs
