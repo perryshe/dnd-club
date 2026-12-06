@@ -32,7 +32,10 @@ export default async function DeadBandPage() {
     prisma.status.findMany({
       where: { campaignId: campaign.id },
       orderBy: { date: "desc" },
-      include: { images: { orderBy: { createdAt: "asc" } } },
+      include: {
+        images: { orderBy: { createdAt: "asc" } },
+        attendance: { include: { character: { select: { id: true, name: true } } } },
+      },
     }),
     prisma.gallery.findMany({
       where: { campaignId: campaign.id },
@@ -252,7 +255,7 @@ export default async function DeadBandPage() {
               <span className="text-amber-600/40 text-xl">📖</span>
               Летопись
             </h2>
-            {isAdmin && <StatusForm slug="dead-band" />}
+            {isAdmin && <StatusForm slug="dead-band" characters={characters.map((c) => ({ id: c.id, name: c.name }))} />}
           </div>
           <div className="medieval-divider mb-6" />
           {statuses.length === 0 ? (
@@ -263,6 +266,7 @@ export default async function DeadBandPage() {
                 ...s,
                 images: s.images as { id: string; url: string }[],
               }))}
+              characters={characters.map((c) => ({ id: c.id, name: c.name }))}
               isAdmin={isAdmin}
               isApproved={isApproved}
               color="amber"

@@ -48,7 +48,10 @@ export default async function OneShotPage({ params }: { params: { slug: string }
     prisma.status.findMany({
       where: { campaignId: campaign.id },
       orderBy: { date: "desc" },
-      include: { images: { orderBy: { createdAt: "asc" } } },
+      include: {
+        images: { orderBy: { createdAt: "asc" } },
+        attendance: { include: { character: { select: { id: true, name: true } } } },
+      },
     }),
     prisma.gallery.findMany({
       where: { campaignId: campaign.id },
@@ -371,7 +374,12 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                   <span className="text-xl text-amber-600/40">📖</span>
                   Летопись
                 </h2>
-                {isAdmin && <StatusForm slug={campaign.slug} />}
+                {isAdmin && (
+                  <StatusForm
+                    slug={campaign.slug}
+                    characters={characters.map((c) => ({ id: c.id, name: c.name }))}
+                  />
+                )}
               </div>
               <div className="medieval-divider mb-6" />
               {statuses.length === 0 ? (
@@ -382,6 +390,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                     ...s,
                     images: s.images as { id: string; url: string }[],
                   }))}
+                  characters={characters.map((c) => ({ id: c.id, name: c.name }))}
                   isAdmin={isAdmin}
                   isApproved={isApproved}
                   color="amber"

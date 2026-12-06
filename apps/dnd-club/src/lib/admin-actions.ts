@@ -45,6 +45,24 @@ export async function saveFile(file: File): Promise<string> {
 
 // --- Status ---
 
+const STATUS_VALUES = new Set(["done", "plan", "canceled"])
+
+function pickedStatus(formData: FormData, date: Date): string {
+  const chosen = String(formData.get("status") || "").trim()
+  if (STATUS_VALUES.has(chosen)) return chosen
+  return date.getTime() > Date.now() ? "plan" : "done"
+}
+
+async function validAttendance(campaignId: string, formData: FormData): Promise<string[]> {
+  const ids = [...new Set(formData.getAll("attendance").map((value) => String(value)).filter(Boolean))]
+  if (!ids.length) return []
+  const characters = await prisma.character.findMany({
+    where: { campaignId, id: { in: ids } },
+    select: { id: true },
+  })
+  return characters.map((character) => character.id)
+}
+
 export async function createStatus(slug: string, formData: FormData) {
   const session = await requireAdmin()
   const campaign = await prisma.campaign.findUnique({ where: { slug } })
@@ -52,6 +70,8 @@ export async function createStatus(slug: string, formData: FormData) {
 
   const raw = formData.get("date") as string
   const date = new Date(raw ? raw + "+03:00" : Date.now())
+  const status = pickedStatus(formData, date)
+  const attendance = status === "canceled" ? [] : await validAttendance(campaign.id, formData)
 
   await prisma.status.create({
     data: {
@@ -61,11 +81,15 @@ export async function createStatus(slug: string, formData: FormData) {
       essay: (formData.get("essay") as string) || "",
       result: (formData.get("result") as string) || "",
       questUrl: (formData.get("questUrl") as string) || "",
-      status: date > new Date() ? "plan" : "done",
+      status,
       createdBy: session.user.id!,
+      attendance: {
+        create: attendance.map((characterId) => ({ characterId })),
+      },
     },
   })
 
+  revalidatePath("/")
   revalidatePath(`/${slug}`)
 }
 
@@ -73,16 +97,28 @@ export async function updateStatus(statusId: string, formData: FormData) {
   await requireAdmin()
   const status = await prisma.status.findUnique({ where: { id: statusId }, include: { campaign: true } })
   if (!status) throw new Error("Статус не найден")
+
+  const raw = formData.get("date") as string
+  const date = new Date(raw ? raw + "+03:00" : Date.now())
+  const nextStatus = pickedStatus(formData, date)
+  const attendance = nextStatus === "canceled" ? [] : await validAttendance(status.campaignId, formData)
+
   await prisma.status.update({
     where: { id: statusId },
     data: {
-      date: new Date((formData.get("date") as string) + "+03:00" || Date.now()),
+      date,
       title: (formData.get("title") as string) || "",
       essay: (formData.get("essay") as string) || "",
       result: (formData.get("result") as string) || "",
       questUrl: (formData.get("questUrl") as string) || "",
+      status: nextStatus,
+      attendance: {
+        deleteMany: {},
+        create: attendance.map((characterId) => ({ characterId })),
+      },
     },
   })
+  revalidatePath("/")
   revalidatePath(`/${status.campaign.slug}`)
 }
 
@@ -90,10 +126,12 @@ export async function toggleStatus(statusId: string) {
   await requireAdmin()
   const status = await prisma.status.findUnique({ where: { id: statusId }, include: { campaign: true } })
   if (!status) throw new Error("Статус не найден")
+  const next = status.status === "plan" ? "done" : status.status === "done" ? "canceled" : "plan"
   await prisma.status.update({
     where: { id: statusId },
-    data: { status: status.status === "plan" ? "done" : "plan" },
+    data: { status: next },
   })
+  revalidatePath("/")
   revalidatePath(`/${status.campaign.slug}`)
 }
 

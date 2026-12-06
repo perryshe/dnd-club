@@ -33,13 +33,82 @@ function CountdownTimer({ targetDate }: { targetDate: Date }) {
   )
 }
 
+const STATUS_LABELS: Record<string, { label: string; className: string }> = {
+  done: { label: "ПРОВЕДЕНО", className: "bg-green-900/60 text-green-300 border-green-700/50" },
+  plan: { label: "ПЛАН", className: "bg-amber-900/60 text-amber-300 border-amber-700/50" },
+  canceled: { label: "ОТМЕНЕНО", className: "bg-red-950/60 text-red-300 border-red-800/50" },
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const meta = STATUS_LABELS[status] ?? STATUS_LABELS.done
+  return (
+    <span className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold border ${meta.className}`}>
+      {meta.label}
+    </span>
+  )
+}
+
+function StatusSelect({ defaultValue }: { defaultValue?: string }) {
+  return (
+    <select
+      name="status"
+      defaultValue={defaultValue ?? "done"}
+      className="w-full px-3 py-2 rounded-lg bg-slate-700 border border-slate-600 text-white text-sm"
+    >
+      <option value="done">Проведено</option>
+      <option value="plan">План</option>
+      <option value="canceled">Отменено</option>
+    </select>
+  )
+}
+
+function AttendancePicker({
+  characters,
+  selected = [],
+}: {
+  characters: { id: string; name: string }[]
+  selected?: string[]
+}) {
+  if (characters.length === 0) {
+    return <p className="text-xs text-slate-500">В кампании пока нет героев — отметить некого.</p>
+  }
+  return (
+    <div className="grid gap-1.5 sm:grid-cols-2">
+      {characters.map((character) => (
+        <label key={character.id} className="flex items-center gap-2 text-sm text-slate-300">
+          <input
+            type="checkbox"
+            name="attendance"
+            value={character.id}
+            defaultChecked={selected.includes(character.id)}
+            className="h-4 w-4 accent-amber-500"
+          />
+          <span className="truncate">{character.name}</span>
+        </label>
+      ))}
+    </div>
+  )
+}
+
 export function StatusTimeline({
   statuses,
+  characters,
   isAdmin,
   isApproved,
   color = "amber",
 }: {
-  statuses: { id: string; date: Date; title: string; essay: string; result: string; status: string; questUrl: string; images: { id: string; url: string }[] }[]
+  statuses: {
+    id: string
+    date: Date
+    title: string
+    essay: string
+    result: string
+    status: string
+    questUrl: string
+    images: { id: string; url: string }[]
+    attendance: { characterId: string; character: { id: string; name: string } }[]
+  }[]
+  characters: { id: string; name: string }[]
   isAdmin: boolean
   isApproved: boolean
   color?: "amber" | "purple"
@@ -112,11 +181,7 @@ export function StatusTimeline({
                       <time className="text-xs text-slate-500 flex items-center gap-1">
                         <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                         {new Date(s.date).toLocaleString("ru-RU", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" })} МСК
-                        {s.status === "plan" ? (
-                          <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-900/60 text-amber-300 border border-amber-700/50">ПЛАН</span>
-                        ) : (
-                          <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-900/60 text-green-300 border border-green-700/50">ПРОВЕДЕНО</span>
-                        )}
+                        <StatusBadge status={s.status} />
                       </time>
                       {s.status === "plan" && <CountdownTimer targetDate={new Date(s.date)} />}
                       <h3 className="text-lg font-bold mt-0.5 text-white group-hover:text-current transition-colors flex items-center gap-2"
@@ -129,6 +194,14 @@ export function StatusTimeline({
                           </a>
                         )}
                       </h3>
+                      {s.attendance.length > 0 && (
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          Были:{" "}
+                          <span className="text-slate-400">
+                            {s.attendance.map((entry) => entry.character.name).join(", ")}
+                          </span>
+                        </p>
+                      )}
                     </div>
                   </div>
                   <span
@@ -140,7 +213,17 @@ export function StatusTimeline({
                 </div>
                 {isAdmin && (
                   <div className="flex flex-wrap items-center gap-2 ml-9" onClick={(e) => e.stopPropagation()}>
-                    <EditStatusButton statusId={s.id} date={new Date(s.date).toLocaleString("sv-SE", { timeZone: "Europe/Moscow", hour12: false }).replace(" ", "T").slice(0, 16)} title={s.title} essay={s.essay} result={s.result} questUrl={s.questUrl} />
+                    <EditStatusButton
+                      statusId={s.id}
+                      date={new Date(s.date).toLocaleString("sv-SE", { timeZone: "Europe/Moscow", hour12: false }).replace(" ", "T").slice(0, 16)}
+                      title={s.title}
+                      essay={s.essay}
+                      result={s.result}
+                      questUrl={s.questUrl}
+                      status={s.status}
+                      characters={characters}
+                      attendance={s.attendance.map((entry) => entry.characterId)}
+                    />
                     <ToggleStatusButton statusId={s.id} currentStatus={s.status} />
                     <DeleteStatusButton statusId={s.id} />
                   </div>
@@ -176,7 +259,7 @@ export function StatusTimeline({
   )
 }
 
-export function StatusForm({ slug }: { slug: string }) {
+export function StatusForm({ slug, characters }: { slug: string; characters: { id: string; name: string }[] }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -210,6 +293,17 @@ export function StatusForm({ slug }: { slug: string }) {
         </div>
       </div>
       <div>
+        <label className="text-xs text-slate-400 block mb-1">Статус записи</label>
+        <StatusSelect />
+      </div>
+      <div>
+        <label className="text-xs text-slate-400 block mb-1">Присутствие героев</label>
+        <AttendancePicker characters={characters} />
+        <p className="mt-1 text-[11px] text-slate-500">
+          Отмеченные герои получают +1 к славе, если запись проведена.
+        </p>
+      </div>
+      <div>
         <label className="text-xs text-slate-400 block mb-1">Исторический очерк</label>
         <textarea name="essay" rows={4} className="w-full px-3 py-2 rounded-lg bg-slate-700 border border-slate-600 text-white text-sm resize-none" />
       </div>
@@ -241,7 +335,12 @@ export function ToggleStatusButton({ statusId, currentStatus }: { statusId: stri
       alert(err instanceof Error ? err.message : "Ошибка")
     }
   }
-  const label = currentStatus === "plan" ? "Отметить проведённым" : "Вернуть в план"
+  const label =
+    currentStatus === "plan"
+      ? "Провести"
+      : currentStatus === "done"
+        ? "Отменить"
+        : "Вернуть в план"
   return <button onClick={handleToggle} className="text-xs text-cyan-400 hover:text-cyan-300">{label}</button>
 }
 
@@ -259,8 +358,26 @@ export function DeleteStatusButton({ statusId }: { statusId: string }) {
   return <button onClick={handleDelete} className="text-xs text-red-400 hover:text-red-300">Удалить</button>
 }
 
-export function EditStatusButton({ statusId, date, title, essay, result, questUrl }: {
-  statusId: string; date: string; title: string; essay: string; result: string; questUrl: string
+export function EditStatusButton({
+  statusId,
+  date,
+  title,
+  essay,
+  result,
+  questUrl,
+  status,
+  characters,
+  attendance,
+}: {
+  statusId: string
+  date: string
+  title: string
+  essay: string
+  result: string
+  questUrl: string
+  status: string
+  characters: { id: string; name: string }[]
+  attendance: string[]
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -293,6 +410,17 @@ export function EditStatusButton({ statusId, date, title, essay, result, questUr
           <label className="text-xs text-slate-400 block mb-1">Название</label>
           <input name="title" defaultValue={title} required className="w-full px-3 py-2 rounded-lg bg-slate-700 border border-slate-600 text-white text-sm" />
         </div>
+      </div>
+      <div>
+        <label className="text-xs text-slate-400 block mb-1">Статус записи</label>
+        <StatusSelect defaultValue={status} />
+      </div>
+      <div>
+        <label className="text-xs text-slate-400 block mb-1">Присутствие героев</label>
+        <AttendancePicker characters={characters} selected={attendance} />
+        <p className="mt-1 text-[11px] text-slate-500">
+          Слава считается по последним 5 проведённым записям: был отмечен — +1.
+        </p>
       </div>
       <div>
         <label className="text-xs text-slate-400 block mb-1">Исторический очерк</label>

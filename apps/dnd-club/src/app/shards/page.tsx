@@ -32,7 +32,10 @@ export default async function ShardsPage() {
     prisma.status.findMany({
       where: { campaignId: campaign.id },
       orderBy: { date: "desc" },
-      include: { images: { orderBy: { createdAt: "asc" } } },
+      include: {
+        images: { orderBy: { createdAt: "asc" } },
+        attendance: { include: { character: { select: { id: true, name: true } } } },
+      },
     }),
     prisma.gallery.findMany({
       where: { campaignId: campaign.id },
@@ -257,7 +260,7 @@ export default async function ShardsPage() {
               <span className="text-cyan-600/40">[~]</span>
               Летопись
             </h2>
-            {isAdmin && <StatusForm slug="shards" />}
+            {isAdmin && <StatusForm slug="shards" characters={characters.map((c) => ({ id: c.id, name: c.name }))} />}
           </div>
           <div className="cyber-divider mb-6" />
           {statuses.length === 0 ? (
@@ -268,6 +271,7 @@ export default async function ShardsPage() {
                 ...s,
                 images: s.images as { id: string; url: string }[],
               }))}
+              characters={characters.map((c) => ({ id: c.id, name: c.name }))}
               isAdmin={isAdmin}
               isApproved={isApproved}
               color="purple"

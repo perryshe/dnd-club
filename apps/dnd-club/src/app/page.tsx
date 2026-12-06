@@ -11,7 +11,7 @@ import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
 export default async function Home() {
   const session = await auth()
 
-  const [recentHeroes, oneshots, playedOneShots, summaryCampaigns, summaryHeroes, reportStats] = await Promise.all([
+  const [recentHeroes, oneshots, playedOneShots, summaryCampaigns, summaryHeroes, reportStats, statusStats] = await Promise.all([
     prisma.character.findMany({
       orderBy: { createdAt: "desc" },
       take: 3,
@@ -46,9 +46,15 @@ export default async function Home() {
       },
     }),
     prisma.sessionReport.groupBy({
-      by: ["campaignId", "sessionDate"],
+      by: ["campaignId"],
       where: { status: "approved" },
       _sum: { xpAwarded: true },
+    }),
+    prisma.status.groupBy({
+      by: ["campaignId"],
+      where: { status: "done" },
+      _count: { _all: true },
+      _max: { date: true },
     }),
   ])
 
@@ -59,13 +65,18 @@ export default async function Home() {
     })
   )
 
-  // Отчёты создаются по одному на героя, поэтому сессии считаем по уникальным датам.
-  const reportStatsByCampaign = new Map<string, { sessions: number; xp: number }>()
+  // XP берём из одобренных отчётов, а число сессий и дату последней — из летописи.
+  const xpByCampaign = new Map<string, number>()
   for (const row of reportStats) {
-    const stats = reportStatsByCampaign.get(row.campaignId) ?? { sessions: 0, xp: 0 }
-    stats.sessions += 1
-    stats.xp += row._sum.xpAwarded ?? 0
-    reportStatsByCampaign.set(row.campaignId, stats)
+    xpByCampaign.set(row.campaignId, row._sum.xpAwarded ?? 0)
+  }
+
+  const statusByCampaign = new Map<string, { sessions: number; lastSession: Date | null }>()
+  for (const row of statusStats) {
+    statusByCampaign.set(row.campaignId, {
+      sessions: row._count._all,
+      lastSession: row._max.date ?? null,
+    })
   }
 
   const summaryHeroRows: SummaryHero[] = summaryHeroes.map((hero) => {
@@ -91,8 +102,7 @@ export default async function Home() {
   })
 
   const summaryCampaignRows: SummaryCampaign[] = summaryCampaigns.map((campaign) => {
-    const sessions = sessionsByCampaign.get(campaign.id) ?? []
-    const stats = reportStatsByCampaign.get(campaign.id)
+    const stats = statusByCampaign.get(campaign.id)
     return {
       id: campaign.id,
       name: campaign.name,
@@ -100,9 +110,9 @@ export default async function Home() {
       kind: campaign.kind,
       heroes: campaign._count.characters,
       sessions: stats?.sessions ?? 0,
-      xp: stats?.xp ?? 0,
+      xp: xpByCampaign.get(campaign.id) ?? 0,
       createdBy: campaign.createdBy?.name || "—",
-      lastSession: sessions[0]?.date.toISOString() ?? null,
+      lastSession: stats?.lastSession?.toISOString() ?? null,
     }
   })
 

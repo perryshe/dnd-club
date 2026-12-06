@@ -103,6 +103,7 @@ model Character {
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   reports  SessionReport[]
   xpEvents XpEvent[]
+  statusAttendance StatusAttendance[]
 
   @@map("characters")
 }
@@ -162,12 +163,25 @@ model Status {
   createdBy  String   @map("created_by")
   createdAt  DateTime @default(now()) @map("created_at")
 
-  images StatusImage[]
+  images     StatusImage[]
+  attendance StatusAttendance[]
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   user     User     @relation(fields: [createdBy], references: [id])
 
   @@map("statuses")
+}
+
+model StatusAttendance {
+  id          String @id @default(cuid())
+  statusId    String @map("status_id")
+  characterId String @map("character_id")
+
+  status    Status    @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([statusId, characterId])
+  @@map("status_attendance")
 }
 
 model BookEvent {

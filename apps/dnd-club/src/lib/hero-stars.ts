@@ -34,32 +34,21 @@ export function isHeroActive(character: StarCharacter): boolean {
 }
 
 /**
- * Последние сессии кампании (по одобренным отчётам), новые сначала.
- * Одна сессия = одна дата, участники собираются в набор.
+ * Последние проведённые сессии кампании из летописи, новые сначала.
+ * Присутствие героев берётся из отметок в записи летописи.
  */
 export async function getRecentSessions(campaignId: string, limit = 5): Promise<CampaignSession[]> {
-  const reports = await prisma.sessionReport.findMany({
-    where: { campaignId, status: "approved" },
-    orderBy: { sessionDate: "desc" },
-    select: { sessionDate: true, characterId: true },
+  const statuses = await prisma.status.findMany({
+    where: { campaignId, status: "done" },
+    orderBy: { date: "desc" },
+    take: limit,
+    select: { date: true, attendance: { select: { characterId: true } } },
   })
 
-  const byDate = new Map<number, CampaignSession>()
-  const order: number[] = []
-
-  for (const report of reports) {
-    const key = report.sessionDate.getTime()
-    const existing = byDate.get(key)
-    if (existing) {
-      existing.participants.add(report.characterId)
-      continue
-    }
-    if (order.length >= limit) continue
-    order.push(key)
-    byDate.set(key, { date: report.sessionDate, participants: new Set([report.characterId]) })
-  }
-
-  return order.map((key) => byDate.get(key)!).filter(Boolean)
+  return statuses.map((status) => ({
+    date: status.date,
+    participants: new Set(status.attendance.map((entry) => entry.characterId)),
+  }))
 }
 
 /**
