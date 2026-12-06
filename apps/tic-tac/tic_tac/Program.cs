@@ -125,5 +125,3 @@ Console.WriteLine("  GET  /api/stats/leaderboard - Leaderboard");
 app.Run();
 
 // deploy-smoke-test: touch to verify per-container rebuild (t21 only)
-// deploy-failure-test: intentional compile error below
-UndefinedDeployFailureProbe();
