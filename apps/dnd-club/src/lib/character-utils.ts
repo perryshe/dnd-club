@@ -42,3 +42,5 @@ export function computeSkillTotal(
 export const ABILITY_KEYS = ["str", "dex", "con", "int", "wis", "cha"] as const
 
 export const SKILL_KEYS = Object.keys(SKILL_LABELS)
+
+// deploy-smoke-test: touch to verify per-container rebuild (dnd-club only)
