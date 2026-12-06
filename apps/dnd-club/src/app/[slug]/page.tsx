@@ -8,6 +8,7 @@ import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList
 import GalleryLightbox from "@/components/gallery-lightbox"
 import MediaSections, { type MediaSection } from "@/components/media-sections"
 import ReportsSection from "@/components/reports-section"
+import HeroHoverPanel from "@/components/hero-hover-card"
 
 export default async function OneShotPage({ params }: { params: { slug: string } }) {
   const session = await auth()
@@ -214,6 +215,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                             <span className="text-slate-500">СИЛ:{s.str ?? 10} ЛВК:{s.dex ?? 10} ВЫН:{s.con ?? 10}</span>
                           </div>
                         </Link>
+                        <HeroHoverPanel hero={char} accent="amber" />
                         {(isAdmin || session?.user?.id === char.userId) && (
                           <DeleteCharacterButton characterId={char.id} />
                         )}
