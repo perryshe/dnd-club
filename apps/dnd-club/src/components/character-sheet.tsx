@@ -11,7 +11,7 @@ import MobileCharacterSheet from "@/components/character-sheet-mobile"
 import CollapsibleCard from "@/components/collapsible-card"
 import { normalizeInventory } from "@/lib/inventory"
 import HeroStars from "@/components/hero-stars"
-import { getLatestSessionParticipants, isHeroActive } from "@/lib/hero-stars"
+import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
 
 export default async function CharacterSheet({
   characterId,
@@ -32,8 +32,8 @@ export default async function CharacterSheet({
   const isSAdmin = session?.user?.role === "sadmin"
   const users = isSAdmin ? await prisma.user.findMany({ orderBy: { name: "asc" } }) : []
 
-  const participants = await getLatestSessionParticipants(character.campaignId)
-  const heroStars = { participated: participants.has(character.id), active: isHeroActive(character) }
+  const recentSessions = await getRecentSessions(character.campaignId)
+  const heroStars = heroStarInfo(character, recentSessions)
 
   const headersList = await headers()
   const ua = headersList.get("user-agent") || ""
@@ -102,7 +102,7 @@ export default async function CharacterSheet({
             <div>
               <div className="flex items-center gap-3">
                 <h1 className="text-4xl font-bold">{character.name}</h1>
-                <HeroStars participated={heroStars.participated} active={heroStars.active} />
+                <HeroStars stars={heroStars.stars} active={heroStars.active} />
               </div>
             <p className="text-slate-400 text-lg">
               {character.race} {character.class} • Уровень {character.level}

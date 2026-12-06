@@ -10,7 +10,7 @@ import MediaSections, { type MediaSection } from "@/components/media-sections"
 import ReportsSection from "@/components/reports-section"
 import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
-import { getLatestSessionParticipants, heroStarInfo } from "@/lib/hero-stars"
+import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
 
 export default async function ShardsPage() {
   const session = await auth()
@@ -44,7 +44,7 @@ export default async function ShardsPage() {
     }),
   ])
 
-  const latestParticipants = await getLatestSessionParticipants(campaign.id)
+  const latestParticipants = await getRecentSessions(campaign.id)
 
   const imageRules = rules.filter((r) => r.type === "image")
   const pdfRules = rules.filter((r) => r.type === "pdf")
@@ -203,7 +203,7 @@ export default async function ShardsPage() {
                           </div>
                         )}
                         <h3 className="text-xl font-bold text-cyan-100">{char.name}</h3>
-                        <span className="ml-auto"><HeroStars participated={star.participated} active={star.active} /></span>
+                        <span className="ml-auto"><HeroStars stars={star.stars} active={star.active} /></span>
                       </div>
                       <div className="text-sm text-slate-600 font-mono mb-4">
                         {char.race} // {char.class} // Lv.{char.level}

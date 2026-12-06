@@ -4,11 +4,14 @@ import { ClubHeader } from "club-nav"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import OneShotSection from "@/components/oneshot-section"
+import HeroHoverPanel from "@/components/hero-hover-card"
+import SummaryTable, { type SummaryCampaign, type SummaryHero } from "@/components/summary-table"
+import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
 
 export default async function Home() {
   const session = await auth()
 
-  const [recentHeroes, oneshots, playedOneShots] = await Promise.all([
+  const [recentHeroes, oneshots, playedOneShots, summaryCampaigns, summaryHeroes, reportStats] = await Promise.all([
     prisma.character.findMany({
       orderBy: { createdAt: "desc" },
       take: 3,
@@ -26,13 +29,83 @@ export default async function Home() {
       include: { _count: { select: { characters: true } } },
     }),
     prisma.campaign.count({ where: { kind: "oneshot", status: "approved" } }),
+    prisma.campaign.findMany({
+      where: { status: "approved" },
+      orderBy: [{ kind: "asc" }, { name: "asc" }],
+      include: {
+        createdBy: { select: { name: true } },
+        _count: { select: { characters: true } },
+      },
+    }),
+    prisma.character.findMany({
+      where: { campaign: { status: "approved" } },
+      orderBy: [{ campaignId: "asc" }, { name: "asc" }],
+      include: {
+        campaign: { select: { name: true, slug: true } },
+        user: { select: { name: true, schoolNick: true } },
+      },
+    }),
+    prisma.sessionReport.groupBy({
+      by: ["campaignId"],
+      where: { status: "approved" },
+      _count: { _all: true },
+      _sum: { xpAwarded: true },
+    }),
   ])
+
+  const sessionsByCampaign = new Map<string, Awaited<ReturnType<typeof getRecentSessions>>>()
+  await Promise.all(
+    summaryCampaigns.map(async (campaign) => {
+      sessionsByCampaign.set(campaign.id, await getRecentSessions(campaign.id))
+    })
+  )
+
+  const reportStatsByCampaign = new Map(
+    reportStats.map((row) => [
+      row.campaignId,
+      { sessions: row._count._all, xp: row._sum.xpAwarded ?? 0 },
+    ])
+  )
+
+  const summaryHeroRows: SummaryHero[] = summaryHeroes.map((hero) => ({
+    id: hero.id,
+    name: hero.name,
+    campaignName: hero.campaign.name,
+    campaignSlug: hero.campaign.slug,
+    ownerName: hero.user?.name || hero.user?.schoolNick || "—",
+    race: hero.race,
+    charClass: hero.class,
+    level: hero.level,
+    hp: hero.hp,
+    maxHp: hero.maxHp,
+    ac: hero.ac,
+    xp: hero.experiencePoints,
+    gold: hero.gold,
+    stars: heroStarInfo(hero, sessionsByCampaign.get(hero.campaignId) ?? []).filled,
+  }))
+
+  const summaryCampaignRows: SummaryCampaign[] = summaryCampaigns.map((campaign) => {
+    const sessions = sessionsByCampaign.get(campaign.id) ?? []
+    const stats = reportStatsByCampaign.get(campaign.id)
+    return {
+      id: campaign.id,
+      name: campaign.name,
+      slug: campaign.slug,
+      kind: campaign.kind,
+      heroes: campaign._count.characters,
+      sessions: stats?.sessions ?? 0,
+      xp: stats?.xp ?? 0,
+      createdBy: campaign.createdBy?.name || "—",
+      lastSession: sessions[0]?.date.toISOString() ?? null,
+    }
+  })
 
   const canCreateOneShot = !!session?.user && session.user.role !== "pending"
 
   function HeroCard({ hero }: { hero: typeof recentHeroes[number] }) {
     const isDeadBand = hero.campaign.slug === "dead-band"
     return (
+      <div className="relative">
       <Link
         href={`/${hero.campaign.slug}`}
         className={`group block rounded-xl border-2 p-4 transition ${
@@ -70,6 +143,8 @@ export default async function Home() {
           </div>
         </div>
       </Link>
+      <HeroHoverPanel hero={hero} accent={isDeadBand ? "amber" : "cyan"} />
+      </div>
     )
   }
 
@@ -200,21 +275,24 @@ export default async function Home() {
             </Link>
           </div>
 
+          {/* One-shots — в том же блоке, что и основные кампании */}
+          <OneShotSection
+            played={playedOneShots}
+            canCreate={canCreateOneShot}
+            items={oneshots.map((c) => ({
+              id: c.id,
+              name: c.name,
+              slug: c.slug,
+              description: c.description,
+              status: c.status,
+              characters: c._count.characters,
+              imageUrl: c.imageUrl,
+            }))}
+          />
+
       </div>
 
-      {/* One-shots — отдельный сворачиваемый список */}
-      <OneShotSection
-        played={playedOneShots}
-        canCreate={canCreateOneShot}
-        items={oneshots.map((c) => ({
-          id: c.id,
-          name: c.name,
-          slug: c.slug,
-          description: c.description,
-          status: c.status,
-          characters: c._count.characters,
-        }))}
-      />
+      <SummaryTable heroes={summaryHeroRows} campaigns={summaryCampaignRows} />
 
       {/* Guide banner — отдельный блок, чтобы не лип к подвалу */}
       <section className="container mx-auto px-4 pt-12 pb-10 max-w-5xl">

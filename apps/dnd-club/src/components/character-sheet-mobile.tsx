@@ -20,6 +20,7 @@ import {
 import NumberField from "@/components/number-field";
 import InventoryEditor from "@/components/inventory-editor";
 import HeroStars from "@/components/hero-stars";
+import type { HeroStarInfo } from "@/lib/hero-stars";
 import { normalizeInventory, type InventoryItem } from "@/lib/inventory";
 
 type Tab = "stats" | "combat" | "spells" | "details";
@@ -45,7 +46,7 @@ type Props = {
   isAdmin: boolean;
   accentColor: string;
   accentBorder: string;
-  heroStars?: { participated: boolean; active: boolean };
+  heroStars?: HeroStarInfo;
 };
 
 function parseSheet(sheet: Record<string, any>, field: string, def: any = {}) {
@@ -738,7 +739,7 @@ export default function MobileCharacterSheet(props: Props) {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="text-base font-bold truncate">{character.name}</h1>
-              {heroStars && <HeroStars participated={heroStars.participated} active={heroStars.active} />}
+              {heroStars && <HeroStars stars={heroStars.stars} active={heroStars.active} />}
             </div>
             <p className="text-xs text-slate-400 truncate">
               {character.race} {character.class} &bull; Lv.{level}

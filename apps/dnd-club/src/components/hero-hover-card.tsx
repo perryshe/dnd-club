@@ -1,3 +1,6 @@
+"use client"
+
+import { useEffect, useRef, useState } from "react"
 import { ABILITY_KEYS, ABILITY_NAMES, abilityModifier, formatMod } from "@/lib/character-utils"
 
 export type HeroHoverData = {
@@ -22,8 +25,9 @@ export type HeroHoverData = {
 }
 
 /**
- * Всплывающая карточка героя при наведении (только на десктопе).
- * Размещается внутри родителя с классом `group relative`.
+ * Всплывающая карточка героя при наведении.
+ * Живёт рядом с карточкой героя (у родителя должен быть `relative`).
+ * Сторона выбирается по месту на экране: слева/по центру — справа, справа — слева.
  */
 export default function HeroHoverPanel({
   hero,
@@ -32,6 +36,33 @@ export default function HeroHoverPanel({
   hero: HeroHoverData
   accent?: "amber" | "cyan"
 }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [side, setSide] = useState<"left" | "right">("right")
+
+  useEffect(() => {
+    const host = ref.current?.parentElement
+    if (!host) return
+
+    function enter() {
+      const rect = host.getBoundingClientRect()
+      const spaceRight = window.innerWidth - rect.right
+      // Если справа не хватает места — раскрываем влево.
+      setSide(spaceRight < 400 ? "left" : "right")
+      setOpen(true)
+    }
+    function leave() {
+      setOpen(false)
+    }
+
+    host.addEventListener("mouseenter", enter)
+    host.addEventListener("mouseleave", leave)
+    return () => {
+      host.removeEventListener("mouseenter", enter)
+      host.removeEventListener("mouseleave", leave)
+    }
+  }, [])
+
   const isCyan = accent === "cyan"
   const stats = (hero.stats || {}) as Record<string, number>
   const description = (hero.backstory || hero.notes || "").trim()
@@ -40,9 +71,14 @@ export default function HeroHoverPanel({
   const hpClass = hp >= maxHp ? "text-green-400" : hp <= maxHp * 0.3 ? "text-red-400" : "text-yellow-400"
 
   return (
-    <div className="pointer-events-none absolute left-0 right-0 top-full z-40 mt-2 hidden opacity-0 transition-opacity duration-150 group-hover:opacity-100 lg:block">
+    <div
+      ref={ref}
+      className={`absolute top-0 z-40 hidden w-[22rem] max-w-[calc(100vw-2rem)] lg:block ${
+        side === "right" ? "left-[calc(100%+12px)]" : "right-[calc(100%+12px)]"
+      } ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
+    >
       <div
-        className={`rounded-xl border bg-slate-950/95 p-4 text-left shadow-2xl shadow-black/60 backdrop-blur ${
+        className={`rounded-xl border bg-slate-950/95 p-4 text-left shadow-2xl shadow-black/60 backdrop-blur transition-opacity duration-150 ${
           isCyan ? "border-cyan-700/60" : "border-amber-700/60"
         }`}
       >

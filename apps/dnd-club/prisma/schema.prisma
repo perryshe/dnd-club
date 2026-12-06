@@ -50,6 +50,7 @@ model Campaign {
   kind        String   @default("campaign") // "campaign" | "oneshot"
   status      String   @default("approved") // "pending" | "approved" | "rejected"
   description String   @default("")
+  imageUrl    String   @default("") @map("image_url")
   createdById String?  @map("created_by")
   createdAt   DateTime @default(now()) @map("created_at")
 

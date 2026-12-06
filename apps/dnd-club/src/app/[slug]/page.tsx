@@ -10,7 +10,8 @@ import MediaSections, { type MediaSection } from "@/components/media-sections"
 import ReportsSection from "@/components/reports-section"
 import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
-import { getLatestSessionParticipants, heroStarInfo } from "@/lib/hero-stars"
+import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
+import { updateOneShot } from "@/lib/oneshot-actions"
 
 export default async function OneShotPage({ params }: { params: { slug: string } }) {
   const session = await auth()
@@ -47,7 +48,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
     }),
   ])
 
-  const latestParticipants = await getLatestSessionParticipants(campaign.id)
+  const latestParticipants = await getRecentSessions(campaign.id)
 
   const imageRules = rules.filter((r) => r.type === "image")
   const pdfRules = rules.filter((r) => r.type === "pdf")
@@ -150,6 +151,60 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                   : "Заявка на модерации: видна только автору и админам."}
               </div>
             )}
+
+            {campaign.imageUrl && (
+              <img
+                src={campaign.imageUrl}
+                alt=""
+                className="mt-4 max-h-64 w-full rounded-xl border border-amber-900/40 object-cover"
+              />
+            )}
+
+            {(isAdmin || isAuthor) && (
+              <details className="mt-4 rounded-xl border border-slate-700 bg-slate-900/70">
+                <summary className="cursor-pointer list-none p-3 text-sm text-amber-200 [&::-webkit-details-marker]:hidden">
+                  ✎ Редактировать ваншот
+                </summary>
+                <form
+                  action={updateOneShot.bind(null, campaign.id)}
+                  className="space-y-3 border-t border-slate-700 p-4"
+                >
+                  <label className="block text-xs text-slate-400">
+                    Название
+                    <input
+                      name="name"
+                      required
+                      minLength={2}
+                      maxLength={80}
+                      defaultValue={campaign.name}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
+                    />
+                  </label>
+                  <label className="block text-xs text-slate-400">
+                    Описание
+                    <textarea
+                      name="description"
+                      rows={3}
+                      maxLength={1000}
+                      defaultValue={campaign.description}
+                      className="mt-1 w-full resize-none rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
+                    />
+                  </label>
+                  <label className="block text-xs text-slate-400">
+                    Картинка (jpg, png, webp)
+                    <input
+                      type="file"
+                      name="image"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                      className="mt-1 block w-full text-xs text-slate-300 file:mr-3 file:rounded file:border-0 file:bg-amber-700 file:px-3 file:py-1.5 file:text-xs file:text-white hover:file:bg-amber-600"
+                    />
+                  </label>
+                  <button className="rounded-lg bg-amber-700 px-4 py-2 text-sm transition hover:bg-amber-600">
+                    Сохранить
+                  </button>
+                </form>
+              </details>
+            )}
           </header>
 
           <nav className="container mx-auto mb-10 overflow-x-auto px-4">
@@ -209,7 +264,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                               </div>
                             )}
                             <h3 className="text-xl font-bold text-amber-100">{char.name}</h3>
-                            <span className="ml-auto"><HeroStars participated={star.participated} active={star.active} /></span>
+                            <span className="ml-auto"><HeroStars stars={star.stars} active={star.active} /></span>
                           </div>
                           <div className="mb-4 text-sm text-slate-500">
                             {char.race} • {char.class} • Уровень {char.level}

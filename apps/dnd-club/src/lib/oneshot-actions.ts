@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { saveFile } from "@/lib/admin-actions"
 import { Prisma } from "@prisma/client"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
@@ -116,6 +117,43 @@ export async function deleteOneShot(campaignId: string) {
   if (campaign.kind !== "oneshot") throw new Error("Это не ваншот")
   await prisma.campaign.delete({ where: { id: campaignId } })
   revalidatePath("/")
+  revalidatePath("/admin")
+}
+
+/**
+ * Редактирование информации о ваншоте: название, описание, картинка.
+ * Доступно админам и автору заявки.
+ */
+export async function updateOneShot(campaignId: string, formData: FormData) {
+  const session = await auth()
+  if (!session?.user?.id) throw new Error("Не авторизован")
+
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } })
+  if (!campaign || campaign.kind !== "oneshot") throw new Error("Ваншот не найден")
+
+  const isAdmin = session.user.role === "admin" || session.user.role === "sadmin"
+  const isAuthor = session.user.id === campaign.createdById
+  if (!isAdmin && !isAuthor) throw new Error("Нет доступа")
+
+  const name = ((formData.get("name") as string) || "").trim()
+  if (name.length < 2) throw new Error("Название слишком короткое")
+  if (name.length > 80) throw new Error("Название слишком длинное")
+
+  const description = ((formData.get("description") as string) || "").trim().slice(0, 1000)
+
+  let imageUrl = campaign.imageUrl
+  const file = formData.get("image")
+  if (file instanceof File && file.size > 0) {
+    imageUrl = await saveFile(file)
+  }
+
+  await prisma.campaign.update({
+    where: { id: campaign.id },
+    data: { name, description, imageUrl },
+  })
+
+  revalidatePath("/")
+  revalidatePath(`/${campaign.slug}`)
   revalidatePath("/admin")
 }
 

@@ -8,6 +8,7 @@ export type OneShotItem = {
   description: string
   status: string
   characters: number
+  imageUrl?: string
 }
 
 /**
@@ -24,7 +25,7 @@ export default function OneShotSection({
   canCreate: boolean
 }) {
   return (
-    <section className="container mx-auto px-4 max-w-5xl pb-4">
+    <section className="container mx-auto mt-10 max-w-5xl px-4 pb-12">
       <details className="group rounded-2xl border border-slate-700/70 bg-slate-900/70 open:bg-slate-900/90 transition">
         <summary className="flex cursor-pointer list-none items-center gap-3 p-4 sm:p-5 [&::-webkit-details-marker]:hidden">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-700/30 bg-amber-950/40 text-amber-400">
@@ -52,8 +53,16 @@ export default function OneShotSection({
                   <Link
                     key={item.id}
                     href={`/${item.slug}`}
-                    className="group/card flex flex-col rounded-xl border border-amber-900/40 bg-slate-800/70 p-4 transition hover:border-amber-600/70 hover:bg-slate-800"
+                    className="group/card flex flex-col overflow-hidden rounded-xl border border-amber-900/40 bg-slate-800/70 transition hover:border-amber-600/70 hover:bg-slate-800"
                   >
+                    {item.imageUrl && (
+                      <img
+                        src={item.imageUrl}
+                        alt=""
+                        className="h-28 w-full object-cover"
+                      />
+                    )}
+                    <div className="flex flex-1 flex-col p-4">
                     <div className="flex items-start gap-2">
                       <span className="min-w-0 flex-1 font-bold text-amber-100">{item.name}</span>
                       {pending && (
@@ -71,6 +80,7 @@ export default function OneShotSection({
                     <span className="mt-auto pt-2 text-[11px] font-mono uppercase tracking-wider text-slate-500">
                       Героев: {item.characters}
                     </span>
+                    </div>
                   </Link>
                 )
               })}
