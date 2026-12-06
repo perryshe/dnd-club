@@ -149,7 +149,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                 <ScrollText size={36} className="text-amber-400" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-mono uppercase tracking-widest text-amber-600/60">One-shot</p>
+                <p className="text-xs font-mono uppercase tracking-widest text-amber-600/60">Вылазка</p>
                 <h1 className="text-4xl font-black text-amber-100">{campaign.name}</h1>
                 {campaign.description && (
                   <p className="mt-1 max-w-2xl text-sm text-slate-400">{campaign.description}</p>
