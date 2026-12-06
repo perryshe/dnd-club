@@ -3,8 +3,9 @@ import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, Trash2, Pencil, ArrowRightLeft, FileDown } from "lucide-react"
+import { ArrowLeft, Trash2, Pencil, ArrowRightLeft, FileDown, Copy } from "lucide-react"
 import { deleteCharacter, transferCharacter } from "@/lib/character-actions"
+import { copyCharacterToCampaign } from "@/lib/oneshot-actions"
 import { abilityModifier, formatMod, ABILITY_NAMES, ABILITY_FULL_NAMES, SKILL_LABELS, SKILL_ABILITY } from "@/lib/character-utils"
 import MobileCharacterSheet from "@/components/character-sheet-mobile"
 import CollapsibleCard from "@/components/collapsible-card"
@@ -57,6 +58,18 @@ export default async function CharacterSheet({
   const equipment = character.equipment ? character.equipment.split("\n").filter(Boolean) : []
   const inventory = normalizeInventory(character.inventory)
   const gold = character.gold ?? 0
+
+  const canCopy = canDelete
+  const copyTargets = canCopy
+    ? await prisma.campaign.findMany({
+        where: {
+          id: { not: character.campaignId },
+          OR: [{ kind: "campaign" }, { kind: "oneshot", status: "approved" }],
+        },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, kind: true },
+      })
+    : []
 
   const sectionCard = `bg-slate-800 rounded-xl p-6 border ${accentBorder}`
 
@@ -159,6 +172,43 @@ export default async function CharacterSheet({
               Передать
             </button>
           </form>
+        </div>
+      )}
+      {canCopy && copyTargets.length > 0 && (
+        <div className="mt-4 border-t border-slate-700/50 pt-4">
+          <form
+            action={copyCharacterToCampaign.bind(null, character.id)}
+            className="flex flex-wrap items-end gap-3"
+          >
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">
+                Скопировать героя в кампанию
+              </label>
+              <select
+                name="targetCampaignId"
+                required
+                defaultValue=""
+                className="min-w-[220px] rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 text-sm text-white"
+              >
+                <option value="" disabled>Выберите кампанию</option>
+                {copyTargets.map((target) => (
+                  <option key={target.id} value={target.id}>
+                    {target.name}{target.kind === "oneshot" ? " (ваншот)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="submit"
+              className="flex items-center gap-2 rounded-lg bg-slate-600 px-4 py-2 text-sm transition hover:bg-slate-500"
+            >
+              <Copy size={16} />
+              Скопировать
+            </button>
+          </form>
+          <p className="mt-1 text-xs text-slate-500">
+            Создастся отдельная копия героя, оригинал останется в этой кампании.
+          </p>
         </div>
       )}
     </header>

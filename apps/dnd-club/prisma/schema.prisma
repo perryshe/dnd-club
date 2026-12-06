@@ -34,14 +34,22 @@ model User {
   reviews     Review[]
   progress    ReadProgress[]
   suggestedBooks Book[] @relation("suggestedBooks")
+  createdCampaigns Campaign[] @relation("campaignCreator")
 
   @@map("users")
 }
 
 model Campaign {
-  id   String @id @default(cuid())
-  name String
-  slug String @unique
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  kind        String   @default("campaign") // "campaign" | "oneshot"
+  status      String   @default("approved") // "pending" | "approved" | "rejected"
+  description String   @default("")
+  createdById String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  createdBy User? @relation("campaignCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   characters Character[]
   gallery    Gallery[]

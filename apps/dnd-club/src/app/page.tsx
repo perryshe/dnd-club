@@ -2,13 +2,33 @@ import Link from "next/link"
 import { Sword, ArrowRight, Users, Scroll } from "lucide-react"
 import { ClubHeader } from "club-nav"
 import { prisma } from "@/lib/prisma"
+import { auth } from "@/lib/auth"
+import OneShotSection from "@/components/oneshot-section"
 
 export default async function Home() {
-  const recentHeroes = await prisma.character.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 3,
-    include: { campaign: true, user: true },
-  })
+  const session = await auth()
+
+  const [recentHeroes, oneshots, playedOneShots] = await Promise.all([
+    prisma.character.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 3,
+      include: { campaign: true, user: true },
+    }),
+    prisma.campaign.findMany({
+      where: {
+        kind: "oneshot",
+        OR: [
+          { status: "approved" },
+          ...(session?.user?.id ? [{ createdById: session.user.id }] : []),
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      include: { _count: { select: { characters: true } } },
+    }),
+    prisma.campaign.count({ where: { kind: "oneshot", status: "approved" } }),
+  ])
+
+  const canCreateOneShot = !!session?.user && session.user.role !== "pending"
 
   function HeroCard({ hero }: { hero: typeof recentHeroes[number] }) {
     const isDeadBand = hero.campaign.slug === "dead-band"
@@ -181,6 +201,20 @@ export default async function Home() {
           </div>
 
       </div>
+
+      {/* One-shots — отдельный сворачиваемый список */}
+      <OneShotSection
+        played={playedOneShots}
+        canCreate={canCreateOneShot}
+        items={oneshots.map((c) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          description: c.description,
+          status: c.status,
+          characters: c._count.characters,
+        }))}
+      />
 
       {/* Guide banner — отдельный блок, чтобы не лип к подвалу */}
       <section className="container mx-auto px-4 pt-12 pb-10 max-w-5xl">

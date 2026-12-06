@@ -6,6 +6,7 @@ import { ArrowLeft, Shield } from "lucide-react"
 import { ApproveButton } from "./approve-button"
 import { DeleteButton } from "./delete-button"
 import { setUserRole } from "./actions"
+import { approveOneShot, rejectOneShot, deleteOneShot } from "@/lib/oneshot-actions"
 
 export default async function AdminPage() {
   const session = await auth()
@@ -17,6 +18,27 @@ export default async function AdminPage() {
     orderBy: { createdAt: "desc" },
     select: { id: true, email: true, name: true, role: true, createdAt: true },
   })
+
+  const oneShots = await prisma.campaign.findMany({
+    where: { kind: "oneshot" },
+    orderBy: { createdAt: "desc" },
+    include: {
+      createdBy: { select: { name: true, email: true } },
+      _count: { select: { characters: true } },
+    },
+  })
+  const pendingOneShots = oneShots.filter((c) => c.status === "pending")
+
+  const statusLabel: Record<string, string> = {
+    approved: "Одобрен",
+    pending: "На модерации",
+    rejected: "Отклонён",
+  }
+  const statusClass: Record<string, string> = {
+    approved: "bg-green-900/50 text-green-300",
+    pending: "bg-yellow-900/50 text-yellow-300",
+    rejected: "bg-red-900/50 text-red-300",
+  }
 
   return (
     <div className="min-h-screen bg-slate-900 text-white">
@@ -35,6 +57,110 @@ export default async function AdminPage() {
       </header>
 
       <main className="container mx-auto px-4 pb-16">
+        <section className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-8">
+          <h2 className="text-xl font-bold mb-4">Заявки на ваншоты</h2>
+          {pendingOneShots.length === 0 ? (
+            <p className="text-sm text-slate-400">Новых заявок нет.</p>
+          ) : (
+            <div className="space-y-3">
+              {pendingOneShots.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-700 bg-slate-900/60 p-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/${c.slug}`} className="font-bold text-amber-200 hover:text-amber-100">
+                      {c.name}
+                    </Link>
+                    <p className="text-xs text-slate-400">
+                      Автор: {c.createdBy?.name || "—"} ({c.createdBy?.email || "—"})
+                    </p>
+                    {c.description && (
+                      <p className="mt-1 line-clamp-2 text-xs text-slate-500">{c.description}</p>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <form action={approveOneShot.bind(null, c.id)}>
+                      <button className="rounded bg-green-700 px-3 py-1.5 text-sm transition hover:bg-green-600">
+                        Одобрить
+                      </button>
+                    </form>
+                    <form action={rejectOneShot.bind(null, c.id)}>
+                      <button className="rounded bg-red-800 px-3 py-1.5 text-sm transition hover:bg-red-700">
+                        Отклонить
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-8">
+          <h2 className="text-xl font-bold mb-4">Все ваншоты</h2>
+          {oneShots.length === 0 ? (
+            <p className="text-sm text-slate-400">Ваншотов пока нет.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-700 text-slate-400">
+                    <th className="px-2 py-2 text-left">Название</th>
+                    <th className="px-2 py-2 text-left">Автор</th>
+                    <th className="px-2 py-2 text-left">Статус</th>
+                    <th className="px-2 py-2 text-left">Героев</th>
+                    <th className="px-2 py-2 text-right">Действия</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {oneShots.map((c) => (
+                    <tr key={c.id} className="border-b border-slate-700/50 hover:bg-slate-700/30">
+                      <td className="px-2 py-3">
+                        <Link href={`/${c.slug}`} className="text-amber-200 hover:text-amber-100">
+                          {c.name}
+                        </Link>
+                      </td>
+                      <td className="px-2 py-3 text-slate-400">
+                        {c.createdBy?.name || "—"}
+                      </td>
+                      <td className="px-2 py-3">
+                        <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${statusClass[c.status] || "bg-slate-700 text-slate-300"}`}>
+                          {statusLabel[c.status] || c.status}
+                        </span>
+                      </td>
+                      <td className="px-2 py-3 text-slate-400">{c._count.characters}</td>
+                      <td className="px-2 py-3 text-right">
+                        <div className="flex justify-end gap-2">
+                          {c.status === "pending" && (
+                            <form action={approveOneShot.bind(null, c.id)}>
+                              <button className="rounded bg-green-700 px-2 py-1 text-xs transition hover:bg-green-600">
+                                Одобрить
+                              </button>
+                            </form>
+                          )}
+                          {c.status !== "rejected" && (
+                            <form action={rejectOneShot.bind(null, c.id)}>
+                              <button className="rounded bg-slate-600 px-2 py-1 text-xs transition hover:bg-slate-500">
+                                Отклонить
+                              </button>
+                            </form>
+                          )}
+                          <form action={deleteOneShot.bind(null, c.id)}>
+                            <button className="rounded bg-red-800 px-2 py-1 text-xs transition hover:bg-red-700">
+                              Удалить
+                            </button>
+                          </form>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
         <section className="bg-slate-800 rounded-xl p-6 border border-slate-700">
           <h2 className="text-xl font-bold mb-4">Пользователи</h2>
 

@@ -27,9 +27,20 @@ async function handleAvatar(formData: FormData): Promise<string> {
 export async function createCharacter(slug: string, formData: FormData) {
   const session = await auth()
   if (!session?.user?.id) throw new Error("Не авторизован")
+  if (session.user.role === "pending") throw new Error("Только для подтверждённых участников")
 
   const campaign = await prisma.campaign.findUnique({ where: { slug } })
   if (!campaign) throw new Error("Кампания не найдена")
+
+  const isAdmin = session.user.role === "admin" || session.user.role === "sadmin"
+  if (
+    campaign.kind === "oneshot" &&
+    campaign.status !== "approved" &&
+    !isAdmin &&
+    campaign.createdById !== session.user.id
+  ) {
+    throw new Error("Ваншот ещё не одобрен")
+  }
 
   const count = await prisma.character.count({
     where: { userId: session.user.id, campaignId: campaign.id },

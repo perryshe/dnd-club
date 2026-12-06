@@ -165,7 +165,7 @@ export default async function DeadBandPage() {
               <span className="text-amber-600/40 text-xl">⚔</span>
               Персонажи
             </h2>
-            {session?.user && (
+            {isApproved && (
               <Link href="/dead-band/characters/create" className="flex items-center gap-2 bg-gradient-to-r from-amber-700 to-amber-800 hover:from-amber-600 hover:to-amber-700 px-4 py-2 rounded-lg transition text-sm shadow-lg shadow-amber-900/20">
                 + Создать
               </Link>

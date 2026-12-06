@@ -170,7 +170,7 @@ export default async function ShardsPage() {
               <span className="text-cyan-600/40">[#]</span>
               Персонажи
             </h2>
-            {session?.user && (
+            {isApproved && (
               <Link href="/shards/characters/create" className="flex items-center gap-2 bg-gradient-to-r from-cyan-700 to-purple-800 hover:from-cyan-600 hover:to-purple-700 px-4 py-2 rounded-lg transition text-sm shadow-lg shadow-cyan-900/20 font-mono">
                 [+ Создать]
               </Link>

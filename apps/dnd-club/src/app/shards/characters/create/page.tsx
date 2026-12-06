@@ -7,6 +7,7 @@ import CreateCharacterForm from "./form"
 export default async function CreateCharacterPage() {
   const session = await auth()
   if (!session?.user) redirect("/login")
+  if (session.user.role === "pending") redirect("/shards")
 
   return (
     <div className="min-h-screen bg-slate-900 text-white">
