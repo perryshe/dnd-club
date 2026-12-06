@@ -10,6 +10,45 @@ export const metadata = {
 
 const card = "bg-slate-900 rounded-xl p-4 border border-slate-800"
 
+type CellTone = "empty" | "start" | "move" | "dash" | "pit" | "mud" | "land" | "fall"
+type GridCell = { label?: string; tone?: CellTone }
+
+const toneStyles: Record<CellTone, string> = {
+  empty: "border-slate-700/70 bg-slate-900 text-slate-600",
+  start: "border-amber-400/70 bg-amber-500/20 text-amber-200",
+  move: "border-emerald-500/60 bg-emerald-500/20 text-emerald-200",
+  dash: "border-cyan-500/60 bg-cyan-500/20 text-cyan-200",
+  pit: "border-red-900/70 bg-red-950/60 text-red-400",
+  mud: "border-yellow-800/70 bg-yellow-950/60 text-yellow-500",
+  land: "border-emerald-400/80 bg-emerald-500/30 text-emerald-100",
+  fall: "border-orange-800/70 bg-orange-950/60 text-orange-300",
+}
+
+function repeatCell(count: number, tone: CellTone, label?: string): GridCell[] {
+  return Array.from({ length: count }, () => (label ? { label, tone } : { tone }))
+}
+
+function CellBoard({ cols, cells }: { cols: number; cells: GridCell[] }) {
+  return (
+    <div
+      className="grid gap-1"
+      style={{ gridTemplateColumns: `repeat(${cols}, 1.75rem)` }}
+      aria-hidden="true"
+    >
+      {cells.map((cell, index) => (
+        <div
+          key={index}
+          className={`flex h-7 w-7 items-center justify-center rounded border font-mono text-[10px] ${
+            toneStyles[cell.tone ?? "empty"]
+          }`}
+        >
+          {cell.label}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function GuidePage() {
   return (
     <main className="min-h-screen bg-slate-950 text-white">
@@ -39,6 +78,133 @@ export default function GuidePage() {
         </p>
 
         <div className="space-y-3">
+          <CollapsibleCard title="0. Движение: клетки, прыжки, падение" className={card}>
+            <p className="text-sm text-slate-300">
+              Бой и погони удобно считать <b>клетками</b>. Одна клетка — <b>5 футов</b> (≈1,5 м).
+              Скорость 30 футов = <b>6 клеток</b> за ход. Движение можно разбивать: подойти,
+              ударить, отойти. Выход из зоны досягаемости врага даёт ему атаку по возможности.
+            </p>
+
+            <div className="mt-3 overflow-x-auto rounded-lg border border-slate-800">
+              <table className="w-full min-w-[420px] text-sm">
+                <thead className="bg-slate-950/60 text-xs font-mono uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Что делает герой</th>
+                    <th className="px-3 py-2 text-left">Цена</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    ["Обычная клетка", "5 фт"],
+                    ["Труднопроходимая: грязь, обломки, лестница", "10 фт за клетку"],
+                    ["Ползком, лазание, плавание", "10 фт за клетку"],
+                    ["Встать из положения лёжа", "половина скорости"],
+                    ["Рывок (Dash)", "+ вся скорость ещё раз"],
+                    ["Прыжок в длину с разбега (≥10 фт)", "до СИЛ футов"],
+                    ["Прыжок в длину с места", "половина от прыжка с разбега"],
+                    ["Прыжок в высоту с разбега", "3 + мод. СИЛ футов"],
+                    ["Падение", "1d6 за 10 фт, максимум 20d6"],
+                  ].map(([action, cost]) => (
+                    <tr key={action} className="border-t border-slate-800/70">
+                      <td className="px-3 py-1.5 text-slate-300">{action}</td>
+                      <td className="px-3 py-1.5 font-mono text-amber-300">{cost}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-5 space-y-6">
+              <div>
+                <div className="text-sm font-semibold text-slate-100">Ход и рывок</div>
+                <p className="text-xs text-slate-500">
+                  Зелёные клетки — обычный ход, голубые — рывок. «Т» — герой.
+                </p>
+                <div className="mt-2 space-y-2 overflow-x-auto pb-1">
+                  <div>
+                    <CellBoard
+                      cols={10}
+                      cells={[{ label: "Т", tone: "start" }, ...repeatCell(6, "move"), ...repeatCell(3, "empty")]}
+                    />
+                    <p className="mt-1 text-xs text-slate-500">30 футов = 6 клеток.</p>
+                  </div>
+                  <div>
+                    <CellBoard
+                      cols={13}
+                      cells={[{ label: "Т", tone: "start" }, ...repeatCell(12, "dash")]}
+                    />
+                    <p className="mt-1 text-xs text-slate-500">Рывок: 30 + 30 = 60 футов = 12 клеток.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-sm font-semibold text-slate-100">Труднопроходимая местность</div>
+                <div className="mt-2 overflow-x-auto pb-1">
+                  <CellBoard
+                    cols={9}
+                    cells={[
+                      { label: "Т", tone: "start" },
+                      ...repeatCell(2, "move"),
+                      ...repeatCell(2, "mud", "≈"),
+                      ...repeatCell(4, "empty"),
+                    ]}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  Каждая клетка грязи (жёлтая) съедает 10 футов: 2 обычные + 2 грязевые = 30 футов.
+                </p>
+              </div>
+
+              <div>
+                <div className="text-sm font-semibold text-slate-100">Прыжок в длину через яму</div>
+                <div className="mt-2 overflow-x-auto pb-1">
+                  <CellBoard
+                    cols={9}
+                    cells={[
+                      { label: "Т", tone: "start" },
+                      ...repeatCell(2, "move"),
+                      ...repeatCell(3, "pit", "×"),
+                      { label: "!", tone: "land" },
+                      ...repeatCell(2, "empty"),
+                    ]}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  Разбег 10 футов (2 клетки) обязателен. СИЛ 16 → 16 футов ≈ 3 клетки: яма
+                  перелетается, приземление — на зелёной клетке. Без разбега прыжок вдвое короче
+                  (≈1,5 клетки), до противоположного края можно не дотянуть.
+                </p>
+                <p className="mt-2 rounded-lg border border-slate-800 bg-slate-950/70 p-3 font-mono text-xs text-amber-300">
+                  Прыжок в высоту = 3 + мод. СИЛ футов. СИЛ 16 (+3) → 6 футов ≈ 1 клетка.
+                </p>
+              </div>
+
+              <div>
+                <div className="text-sm font-semibold text-slate-100">Падение</div>
+                <div className="mt-2 flex flex-wrap items-start gap-4">
+                  <div className="overflow-x-auto pb-1">
+                    <CellBoard
+                      cols={1}
+                      cells={[
+                        { label: "Т", tone: "start" },
+                        { label: "↓", tone: "fall" },
+                        { label: "↓", tone: "fall" },
+                        { label: "↓", tone: "fall" },
+                        { label: "!", tone: "land" },
+                      ]}
+                    />
+                  </div>
+                  <p className="max-w-sm text-xs text-slate-500">
+                    Каждые 10 футов — 1d6 урона (максимум 20d6). Падение с 20 футов — это 4 клетки
+                    вниз и <b className="text-slate-300">2d6</b> урона. После приземления герой
+                    сбит с ног; встать стоит половину скорости.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </CollapsibleCard>
+
           <CollapsibleCard title="1. База: бросок d20" className={card}>
             <p className="text-sm text-slate-300">
               Почти всё в игре решает <b>d20</b> — двадцатигранный кубик. Ты кидаешь его,
