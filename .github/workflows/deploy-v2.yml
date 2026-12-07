@@ -165,10 +165,10 @@ jobs:
           cd /home/club/Club
           docker compose -f docker-compose.prod.yml up -d --remove-orphans
 
-      # Always sync when dnd-club is rebuilt: `db push` is idempotent, and an
-      # earlier failed deploy may have skipped it even though the schema changed.
+      # `db push` is idempotent. Run it on every deploy: an earlier failed run
+      # may have rebuilt the app but not applied the schema (that is exactly how
+      # a new Prisma field can leave the live site returning 500).
       - name: Sync Prisma schema
-        if: steps.changes.outputs.dnd == 'true'
         run: |
           cd /home/club/Club
           for i in $(seq 1 30); do
@@ -228,7 +228,7 @@ jobs:
           ./maintenance.sh status
 
       - name: Sync nginx config
-        if: steps.changes.outputs.infra == 'true'
+        if: ${{ success() && steps.changes.outputs.infra == 'true' }}
         run: |
           sudo cp /home/club/Club/dnd-club-nginx.conf /etc/nginx/sites-enabled/dnd-club
           sudo nginx -t
