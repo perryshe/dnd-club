@@ -8,7 +8,6 @@ export const CAMPAIGN_SECTIONS = [
   { id: "maps", label: "Карты" },
   { id: "gallery", label: "Галерея" },
   { id: "statuses", label: "Летопись" },
-  { id: "reports", label: "Отчёты" },
 ] as const
 
 export type CampaignSectionId = (typeof CAMPAIGN_SECTIONS)[number]["id"]

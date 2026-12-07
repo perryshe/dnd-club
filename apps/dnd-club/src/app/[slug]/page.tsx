@@ -7,7 +7,7 @@ import DeleteCharacterButton from "@/components/delete-character-button"
 import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList, CampaignSectionsMenu } from "@/components/campaign-admin"
 import GalleryLightbox from "@/components/gallery-lightbox"
 import MediaSections, { type MediaSection } from "@/components/media-sections"
-import ReportsSection from "@/components/reports-section"
+import ReportsHub from "@/components/reports-hub"
 import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
@@ -148,12 +148,15 @@ export default async function OneShotPage({ params }: { params: { slug: string }
         <div className="absolute inset-0 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 pointer-events-none" />
         <div className="relative z-10">
           <header className="container mx-auto px-4 py-8">
-            <Link href="/" className="mb-6 inline-flex items-center gap-2 font-mono text-sm text-amber-600/70 transition hover:text-amber-400">
-              <ArrowLeft size={16} />
-              ← На главную
-            </Link>
+            <div className="mb-6 flex items-start justify-between gap-3">
+              <Link href="/" className="inline-flex items-center gap-2 font-mono text-sm text-amber-600/70 transition hover:text-amber-400">
+                <ArrowLeft size={16} />
+                ← На главную
+              </Link>
+              <ReportsHub campaignId={campaign.id} accent="amber" />
+            </div>
             <div className="mb-4 flex items-start justify-between gap-4">
-              <div className="flex min-w-0 flex-1 items-center gap-4">
+              <div className="flex min-w-0 items-center gap-4">
                 <div className="rounded-xl border border-amber-700/30 bg-gradient-to-br from-amber-900 to-red-900 p-3">
                   <ScrollText size={36} className="text-amber-400" />
                 </div>
@@ -278,6 +281,8 @@ export default async function OneShotPage({ params }: { params: { slug: string }
             )}
           </header>
 
+          <SectionTabs hidden={hidden} accent="amber" variant="mobile" />
+
           <main className="container mx-auto space-y-20 px-4 pb-16 md:pt-2">
             {visible("characters") && (
             <section id="characters">
@@ -392,8 +397,6 @@ export default async function OneShotPage({ params }: { params: { slug: string }
               )}
             </section>
             )}
-
-            {visible("reports") && <ReportsSection slug={campaign.slug} />}
           </main>
         </div>
       </div>

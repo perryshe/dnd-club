@@ -7,7 +7,7 @@ import DeleteCharacterButton from "@/components/delete-character-button"
 import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList, CampaignSectionsMenu } from "@/components/campaign-admin"
 import GalleryLightbox from "@/components/gallery-lightbox"
 import MediaSections, { type MediaSection } from "@/components/media-sections"
-import ReportsSection from "@/components/reports-section"
+import ReportsHub from "@/components/reports-hub"
 import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
@@ -131,12 +131,15 @@ export default async function ShardsPage() {
         <div className="absolute inset-0 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 pointer-events-none" />
       <div className="relative z-10">
       <header className="container mx-auto px-4 py-8">
-        <Link href="/" className="inline-flex items-center gap-2 text-cyan-700/70 hover:text-cyan-400 mb-6 transition font-mono text-sm">
-          <ArrowLeft size={16} />
-          &lt;&lt; На главную
-        </Link>
+        <div className="mb-6 flex items-start justify-between gap-3">
+          <Link href="/" className="inline-flex items-center gap-2 text-cyan-700/70 hover:text-cyan-400 transition font-mono text-sm">
+            <ArrowLeft size={16} />
+            &lt;&lt; На главную
+          </Link>
+          <ReportsHub campaignId={campaign.id} accent="cyan" />
+        </div>
         <div className="flex items-start justify-between gap-4 mb-4">
-          <div className="flex min-w-0 flex-1 items-center gap-4">
+          <div className="flex min-w-0 items-center gap-4">
             <div className="p-3 bg-gradient-to-br from-cyan-900/40 to-purple-900/60 rounded-xl border border-cyan-700/30 shadow-lg shadow-cyan-900/20">
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-cyan-400">
                 <path d="M12 2L2 7l10 5 10-5-10-5z" />
@@ -160,6 +163,8 @@ export default async function ShardsPage() {
           <CampaignSectionsMenu campaignId={campaign.id} hidden={hidden} accent="purple" />
         )}
       </header>
+
+      <SectionTabs hidden={hidden} accent="cyan" variant="mobile" />
 
       <main className="container mx-auto px-4 pb-16 space-y-20 md:pt-2">
         {/* === CHARACTERS === */}
@@ -271,8 +276,6 @@ export default async function ShardsPage() {
           )}
         </section>
         )}
-
-        {visible("reports") && <ReportsSection slug="shards" accent="cyan" />}
       </main>
       </div>
       </div>

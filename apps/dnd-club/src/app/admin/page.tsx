@@ -95,7 +95,7 @@ export default async function AdminPage() {
                 >
                   <div className="min-w-0 flex-1">
                     <Link
-                      href={`/${r.campaign.slug}#reports`}
+                      href={`/${r.campaign.slug}`}
                       className="font-bold text-amber-200 hover:text-amber-100"
                     >
                       {r.title}
