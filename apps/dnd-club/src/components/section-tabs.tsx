@@ -34,7 +34,7 @@ export default function SectionTabs({
   return (
     <nav
       aria-label="Разделы кампании"
-      className={`flex max-w-[48%] shrink-0 flex-wrap justify-end gap-1 self-start md:max-w-none md:w-56 lg:w-72 ${idle}`}
+      className={`flex shrink-0 flex-col items-end gap-0.5 self-start md:w-56 md:flex-row md:flex-wrap md:justify-end md:gap-1 lg:w-72 ${idle}`}
     >
       {tabs.map((tab) => (
         <a
