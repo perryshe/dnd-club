@@ -136,7 +136,7 @@ export default async function DeadBandPage() {
           ← На главную
         </Link>
         <div className="flex items-start justify-between gap-4 mb-4">
-          <div className="flex min-w-0 items-center gap-4">
+          <div className="flex min-w-0 flex-1 items-center gap-4">
             <div className="p-3 bg-gradient-to-br from-amber-900 to-red-900 rounded-xl border border-amber-700/30">
               <Sword size={36} className="text-amber-400" />
             </div>
@@ -156,8 +156,6 @@ export default async function DeadBandPage() {
           <CampaignSectionsMenu campaignId={campaign.id} hidden={hidden} />
         )}
       </header>
-
-      <SectionTabs hidden={hidden} accent="amber" variant="mobile" />
 
       <main className="container mx-auto px-4 pb-16 space-y-20 md:pt-2">
         {/* === CHARACTERS === */}

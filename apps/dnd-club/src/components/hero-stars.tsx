@@ -18,7 +18,7 @@ export default function HeroStars({
 
   return (
     <span
-      className="inline-flex shrink-0 items-center gap-0.5 leading-none"
+      className="inline-flex shrink-0 items-center gap-0.5 text-[17px] leading-none"
       aria-label={`Звёзды: ${glory.toLocaleString("ru-RU")} из 5`}
     >
       {slots.map((slot, i) => {
@@ -47,10 +47,10 @@ export default function HeroStars({
       })}
       {reported > 0 && (
         <span
-          className="text-[10px] text-amber-500/80"
+          className="text-xs text-amber-500/80"
           title={`${reported} отчёт(ов) × 0,5 звезды`}
         >
-          +½×{reported}
+          +0,5★×{reported}
         </span>
       )}
     </span>

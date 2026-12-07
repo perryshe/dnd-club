@@ -79,11 +79,22 @@ export default async function ReportsSection({
 
   return (
     <section id="reports">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className={`${sectionTitleClass} flex items-center gap-3 text-2xl`}>
-          <span className={`text-xl ${isCyan ? "text-cyan-600/40" : "text-amber-600/40"}`}>📝</span>
+          <span
+            className={`text-2xl ${
+              isCyan
+                ? "text-cyan-400/80 drop-shadow-[0_0_8px_rgba(34,211,238,0.4)]"
+                : "text-amber-400/90 drop-shadow-[0_0_8px_rgba(251,191,36,0.45)]"
+            }`}
+          >
+            ★
+          </span>
           Отчёты о сессиях
         </h2>
+        <span className="text-xs text-slate-400">
+          +0,5 <span className={isCyan ? "text-cyan-400/80" : "text-amber-400/80"}>★</span> к славе за каждый отчёт
+        </span>
       </div>
       <div className={`${dividerClass} mb-6`} />
 

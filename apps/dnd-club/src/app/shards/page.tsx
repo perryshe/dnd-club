@@ -136,7 +136,7 @@ export default async function ShardsPage() {
           &lt;&lt; На главную
         </Link>
         <div className="flex items-start justify-between gap-4 mb-4">
-          <div className="flex min-w-0 items-center gap-4">
+          <div className="flex min-w-0 flex-1 items-center gap-4">
             <div className="p-3 bg-gradient-to-br from-cyan-900/40 to-purple-900/60 rounded-xl border border-cyan-700/30 shadow-lg shadow-cyan-900/20">
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-cyan-400">
                 <path d="M12 2L2 7l10 5 10-5-10-5z" />
@@ -160,8 +160,6 @@ export default async function ShardsPage() {
           <CampaignSectionsMenu campaignId={campaign.id} hidden={hidden} accent="purple" />
         )}
       </header>
-
-      <SectionTabs hidden={hidden} accent="cyan" variant="mobile" />
 
       <main className="container mx-auto px-4 pb-16 space-y-20 md:pt-2">
         {/* === CHARACTERS === */}

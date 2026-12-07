@@ -153,7 +153,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
               ← На главную
             </Link>
             <div className="mb-4 flex items-start justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-4">
+              <div className="flex min-w-0 flex-1 items-center gap-4">
                 <div className="rounded-xl border border-amber-700/30 bg-gradient-to-br from-amber-900 to-red-900 p-3">
                   <ScrollText size={36} className="text-amber-400" />
                 </div>
@@ -277,8 +277,6 @@ export default async function OneShotPage({ params }: { params: { slug: string }
               </details>
             )}
           </header>
-
-          <SectionTabs hidden={hidden} accent="amber" variant="mobile" />
 
           <main className="container mx-auto space-y-20 px-4 pb-16 md:pt-2">
             {visible("characters") && (
