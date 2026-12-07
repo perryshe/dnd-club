@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, Users, Map as MapIcon, Image, Scroll, BookOpen, FileText } from "lucide-react"
+import { ArrowLeft, Scroll } from "lucide-react"
 import DeleteCharacterButton from "@/components/delete-character-button"
 import { StatusForm, StatusTimeline, MapForm, GalleryForm, RuleForm, PdfRuleList, CampaignSectionsMenu } from "@/components/campaign-admin"
 import GalleryLightbox from "@/components/gallery-lightbox"
@@ -12,6 +12,7 @@ import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
 import { hiddenSections, isSectionVisible, type CampaignSectionId } from "@/lib/campaign-sections"
+import SectionTabs from "@/components/section-tabs"
 
 export default async function ShardsPage() {
   const session = await auth()
@@ -134,57 +135,35 @@ export default async function ShardsPage() {
           <ArrowLeft size={16} />
           &lt;&lt; На главную
         </Link>
-        <div className="flex items-center gap-4 mb-4">
-          <div className="p-3 bg-gradient-to-br from-cyan-900/40 to-purple-900/60 rounded-xl border border-cyan-700/30 shadow-lg shadow-cyan-900/20">
-            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-cyan-400">
-              <path d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path d="M2 17l10 5 10-5" />
-              <path d="M2 12l10 5 10-5" />
-            </svg>
+        <div className="flex items-start justify-between gap-4 mb-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="p-3 bg-gradient-to-br from-cyan-900/40 to-purple-900/60 rounded-xl border border-cyan-700/30 shadow-lg shadow-cyan-900/20">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-cyan-400">
+                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                <path d="M2 17l10 5 10-5" />
+                <path d="M2 12l10 5 10-5" />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs text-cyan-600/60 font-mono tracking-widest uppercase">// Company //</p>
+              <h1 className="text-4xl font-black">
+                <span className="bg-gradient-to-r from-cyan-300 via-purple-400 to-pink-400 bg-clip-text text-transparent">
+                  Shards of Night City
+                </span>
+              </h1>
+              <p className="text-slate-500 text-sm mt-1 font-mono">Cyberpunk RED campaign</p>
+            </div>
           </div>
-          <div>
-            <p className="text-xs text-cyan-600/60 font-mono tracking-widest uppercase">// Company //</p>
-            <h1 className="text-4xl font-black">
-              <span className="bg-gradient-to-r from-cyan-300 via-purple-400 to-pink-400 bg-clip-text text-transparent">
-                Shards of Night City
-              </span>
-            </h1>
-            <p className="text-slate-500 text-sm mt-1 font-mono">Cyberpunk RED campaign</p>
-          </div>
+          <SectionTabs hidden={hidden} accent="cyan" />
         </div>
+        {(isAdmin || isOwner) && (
+          <CampaignSectionsMenu campaignId={campaign.id} hidden={hidden} accent="purple" />
+        )}
       </header>
 
-      {(isAdmin || isOwner) && (
-        <div className="container mx-auto px-4">
-          <CampaignSectionsMenu campaignId={campaign.id} hidden={hidden} accent="purple" />
-        </div>
-      )}
+      <SectionTabs hidden={hidden} accent="cyan" variant="mobile" />
 
-      <nav className="container mx-auto px-4 mb-10 pt-4">
-        <div className="flex flex-wrap gap-2">
-          {[
-            { id: "characters", label: "Персонажи", icon: Users },
-            { id: "rules", label: "Правила", icon: BookOpen },
-            { id: "maps", label: "Карты", icon: MapIcon },
-            { id: "gallery", label: "Галерея", icon: Image },
-            { id: "statuses", label: "Летопись", icon: Scroll },
-            { id: "reports", label: "Отчёты", icon: FileText },
-          ]
-            .filter((tab) => visible(tab.id as CampaignSectionId))
-            .map((tab) => (
-            <a
-              key={tab.id}
-              href={`#${tab.id}`}
-              className="flex items-center gap-2 border border-cyan-900/30 hover:border-cyan-600/50 bg-slate-950/60 hover:bg-slate-900/60 px-3 py-1.5 rounded-lg transition text-sm text-slate-500 hover:text-cyan-300 font-mono"
-            >
-              <tab.icon size={15} />
-              [ {tab.label} ]
-            </a>
-          ))}
-        </div>
-      </nav>
-
-      <main className="container mx-auto px-4 pb-16 space-y-20">
+      <main className="container mx-auto px-4 pb-16 space-y-20 md:pt-2">
         {/* === CHARACTERS === */}
         {visible("characters") && (
         <section id="characters">

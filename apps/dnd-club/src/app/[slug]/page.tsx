@@ -12,6 +12,7 @@ import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
 import { hiddenSections, isSectionVisible, type CampaignSectionId } from "@/lib/campaign-sections"
+import SectionTabs from "@/components/section-tabs"
 import { updateOneShot, transferOneShot } from "@/lib/oneshot-actions"
 
 export default async function OneShotPage({ params }: { params: { slug: string } }) {
@@ -151,17 +152,20 @@ export default async function OneShotPage({ params }: { params: { slug: string }
               <ArrowLeft size={16} />
               ← На главную
             </Link>
-            <div className="mb-4 flex items-center gap-4">
-              <div className="rounded-xl border border-amber-700/30 bg-gradient-to-br from-amber-900 to-red-900 p-3">
-                <ScrollText size={36} className="text-amber-400" />
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-4">
+                <div className="rounded-xl border border-amber-700/30 bg-gradient-to-br from-amber-900 to-red-900 p-3">
+                  <ScrollText size={36} className="text-amber-400" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-mono uppercase tracking-widest text-amber-600/60">Вылазка</p>
+                  <h1 className="text-4xl font-black text-amber-100">{campaign.name}</h1>
+                  {campaign.description && (
+                    <p className="mt-1 max-w-2xl text-sm text-slate-400">{campaign.description}</p>
+                  )}
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-mono uppercase tracking-widest text-amber-600/60">Вылазка</p>
-                <h1 className="text-4xl font-black text-amber-100">{campaign.name}</h1>
-                {campaign.description && (
-                  <p className="mt-1 max-w-2xl text-sm text-slate-400">{campaign.description}</p>
-                )}
-              </div>
+              <SectionTabs hidden={hidden} accent="amber" />
             </div>
             {campaign.status !== "approved" && (
               <div className="inline-flex rounded-lg border border-yellow-700/50 bg-yellow-950/40 px-3 py-2 text-sm text-yellow-300">
@@ -274,30 +278,9 @@ export default async function OneShotPage({ params }: { params: { slug: string }
             )}
           </header>
 
-          <nav className="container mx-auto mb-10 px-4">
-            <div className="flex flex-wrap gap-2">
-              {[
-                { id: "characters", label: "Персонажи" },
-                { id: "rules", label: "Правила" },
-                { id: "maps", label: "Карты" },
-                { id: "gallery", label: "Галерея" },
-                { id: "statuses", label: "Летопись" },
-                { id: "reports", label: "Отчёты" },
-              ]
-                .filter((tab) => visible(tab.id as CampaignSectionId))
-                .map((tab) => (
-                <a
-                  key={tab.id}
-                  href={`#${tab.id}`}
-                  className="flex items-center gap-1 rounded-lg border border-amber-900 bg-slate-900 px-2 py-1 text-xs text-slate-400 transition hover:border-amber-700 hover:bg-slate-800 hover:text-amber-300"
-                >
-                  {tab.label}
-                </a>
-              ))}
-            </div>
-          </nav>
+          <SectionTabs hidden={hidden} accent="amber" variant="mobile" />
 
-          <main className="container mx-auto space-y-20 px-4 pb-16">
+          <main className="container mx-auto space-y-20 px-4 pb-16 md:pt-2">
             {visible("characters") && (
             <section id="characters">
               <div className="mb-6 flex items-center justify-between">

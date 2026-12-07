@@ -170,6 +170,7 @@ model Status {
 
   images     StatusImage[]
   attendance StatusAttendance[]
+  reports    SessionReport[]
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   user     User     @relation(fields: [createdBy], references: [id])
@@ -310,6 +311,7 @@ model SessionReport {
   title        String
   content      String    @default("")
   sessionDate  DateTime  @default(now()) @map("session_date")
+  gameSessionId String?  @map("game_session_id")
   status       String    @default("pending") // "pending" | "approved" | "rejected"
   xpAwarded    Int       @default(0) @map("xp_awarded")
   reviewedById String?   @map("reviewed_by")
@@ -318,10 +320,12 @@ model SessionReport {
 
   campaign   Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   character  Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  gameSession Status?   @relation(fields: [gameSessionId], references: [id], onDelete: SetNull)
   author     User      @relation("reportAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   reviewedBy User?     @relation("reportReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   xpEvent    XpEvent?
 
+  @@unique([gameSessionId, characterId])
   @@index([campaignId, status])
   @@map("session_reports")
 }

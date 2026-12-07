@@ -40,6 +40,7 @@ export default async function AdminPage() {
       character: { select: { name: true } },
       campaign: { select: { name: true, slug: true } },
       author: { select: { name: true, email: true } },
+      gameSession: { select: { title: true, date: true } },
     },
   })
 
@@ -101,6 +102,11 @@ export default async function AdminPage() {
                     </Link>
                     <p className="text-xs text-slate-400">
                       {r.campaign.name} • Герой: {r.character.name} • Автор: {r.author.name} ({r.author.email})
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {r.gameSession
+                        ? `Сессия: ${new Date(r.gameSession.date).toLocaleDateString("ru-RU")} — ${r.gameSession.title}`
+                        : `Сессия: ${new Date(r.sessionDate).toLocaleDateString("ru-RU")}`}
                     </p>
                     {r.content && (
                       <p className="mt-1 line-clamp-2 text-xs text-slate-500">{r.content}</p>

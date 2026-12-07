@@ -12,6 +12,7 @@ import HeroHoverPanel from "@/components/hero-hover-card"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
 import { hiddenSections, isSectionVisible, type CampaignSectionId } from "@/lib/campaign-sections"
+import SectionTabs from "@/components/section-tabs"
 
 export default async function DeadBandPage() {
   const session = await auth()
@@ -134,52 +135,31 @@ export default async function DeadBandPage() {
           <ArrowLeft size={16} />
           ← На главную
         </Link>
-        <div className="flex items-center gap-4 mb-4">
-          <div className="p-3 bg-gradient-to-br from-amber-900 to-red-900 rounded-xl border border-amber-700/30">
-            <Sword size={36} className="text-amber-400" />
+        <div className="flex items-start justify-between gap-4 mb-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="p-3 bg-gradient-to-br from-amber-900 to-red-900 rounded-xl border border-amber-700/30">
+              <Sword size={36} className="text-amber-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs text-amber-600/60 font-mono tracking-widest uppercase">Company</p>
+              <h1 className="text-4xl font-black">
+                <span className="bg-gradient-to-r from-amber-300 via-amber-500 to-orange-600 bg-clip-text text-transparent">
+                  The Dead Band
+                </span>
+              </h1>
+              <p className="text-slate-500 text-sm mt-1">Классическая D&D 5e кампания в Средиземье</p>
+            </div>
           </div>
-          <div>
-            <p className="text-xs text-amber-600/60 font-mono tracking-widest uppercase">Company</p>
-            <h1 className="text-4xl font-black">
-              <span className="bg-gradient-to-r from-amber-300 via-amber-500 to-orange-600 bg-clip-text text-transparent">
-                The Dead Band
-              </span>
-            </h1>
-            <p className="text-slate-500 text-sm mt-1">Классическая D&D 5e кампания в Средиземье</p>
-          </div>
+          <SectionTabs hidden={hidden} accent="amber" />
         </div>
+        {(isAdmin || isOwner) && (
+          <CampaignSectionsMenu campaignId={campaign.id} hidden={hidden} />
+        )}
       </header>
 
-      {(isAdmin || isOwner) && (
-        <div className="container mx-auto px-4">
-          <CampaignSectionsMenu campaignId={campaign.id} hidden={hidden} />
-        </div>
-      )}
+      <SectionTabs hidden={hidden} accent="amber" variant="mobile" />
 
-      <nav className="container mx-auto px-4 mb-10 pt-4">
-        <div className="flex flex-wrap gap-2">
-          {[
-            { id: "characters", label: "Персонажи" },
-            { id: "rules", label: "Правила" },
-            { id: "maps", label: "Карты" },
-            { id: "gallery", label: "Галерея" },
-            { id: "statuses", label: "Летопись" },
-            { id: "reports", label: "Отчёты" },
-          ]
-            .filter((tab) => visible(tab.id as CampaignSectionId))
-            .map((tab) => (
-            <a
-              key={tab.id}
-              href={`#${tab.id}`}
-              className="flex items-center gap-1 border border-amber-900 hover:border-amber-700 bg-slate-900 hover:bg-slate-800 px-2 py-1 rounded-lg transition text-xs text-slate-400 hover:text-amber-300"
-            >
-              {tab.label}
-            </a>
-          ))}
-        </div>
-      </nav>
-
-      <main className="container mx-auto px-4 pb-16 space-y-20">
+      <main className="container mx-auto px-4 pb-16 space-y-20 md:pt-2">
         {/* === CHARACTERS === */}
         {visible("characters") && (
         <section id="characters">

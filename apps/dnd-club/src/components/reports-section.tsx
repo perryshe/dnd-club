@@ -39,7 +39,7 @@ export default async function ReportsSection({
   const canUse = isApprovedUser && (campaign.kind !== "oneshot" || campaign.status === "approved" || isAdmin || isAuthor)
   const currentUserId = session?.user?.id
 
-  const [myCharacters, reports] = await Promise.all([
+  const [myCharacters, reports, sessions] = await Promise.all([
     currentUserId
       ? prisma.character.findMany({
           where: { campaignId: campaign.id, userId: currentUserId },
@@ -57,7 +57,13 @@ export default async function ReportsSection({
         character: { select: { name: true } },
         author: { select: { name: true } },
         reviewedBy: { select: { name: true } },
+        gameSession: { select: { title: true, date: true } },
       },
+    }),
+    prisma.status.findMany({
+      where: { campaignId: campaign.id, status: "done" },
+      orderBy: { date: "desc" },
+      select: { id: true, title: true, date: true },
     }),
   ])
 
@@ -70,8 +76,6 @@ export default async function ReportsSection({
   const buttonClass = isCyan
     ? "rounded-lg bg-gradient-to-r from-cyan-700 to-purple-800 px-4 py-2 text-sm transition hover:from-cyan-600 hover:to-purple-700"
     : "rounded-lg bg-gradient-to-r from-amber-700 to-amber-800 px-4 py-2 text-sm transition hover:from-amber-600 hover:to-amber-700"
-
-  const today = new Date().toISOString().slice(0, 10)
 
   return (
     <section id="reports">
@@ -87,10 +91,15 @@ export default async function ReportsSection({
         <div className="mb-8 rounded-xl border border-slate-700 bg-slate-800/60 p-5">
           <h3 className={`mb-1 font-bold ${titleClass}`}>Новый отчёт</h3>
           <p className="mb-4 text-xs text-slate-400">
-            Расскажите, что было в сессии. Админ проверит и начислит опыт.
+            Один отчёт на сессию от каждого героя. Он даёт +0,5 звезды к славе;
+            админ проверит отчёт и начислит опыт.
           </p>
 
-          {myCharacters.length === 0 ? (
+          {sessions.length === 0 ? (
+            <p className="text-sm text-slate-400">
+              Сначала добавьте проведённую сессию в летопись кампании.
+            </p>
+          ) : myCharacters.length === 0 ? (
             <p className="text-sm text-slate-400">
               Сначала создайте героя в этой кампании — отчёт привязывается к персонажу.
             </p>
@@ -108,8 +117,14 @@ export default async function ReportsSection({
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-xs text-slate-400">Дата сессии</span>
-                  <input type="date" name="sessionDate" defaultValue={today} className={inputClass} />
+                  <span className="mb-1 block text-xs text-slate-400">Сессия</span>
+                  <select name="gameSessionId" required className={inputClass}>
+                    {sessions.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {formatDate(item.date)} — {item.title.length > 60 ? `${item.title.slice(0, 59)}…` : item.title}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </div>
               <label className="block">
@@ -152,7 +167,11 @@ export default async function ReportsSection({
             >
               <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 [&::-webkit-details-marker]:hidden">
                 <span className={`min-w-0 flex-1 font-bold ${titleClass}`}>{report.title}</span>
-                <span className="text-xs text-slate-400">{formatDate(report.sessionDate)}</span>
+                <span className="text-xs text-slate-400">
+                  {report.gameSession
+                    ? `${formatDate(report.gameSession.date)} · ${report.gameSession.title}`
+                    : formatDate(report.sessionDate)}
+                </span>
                 <span className="rounded border border-slate-600 bg-slate-900 px-2 py-0.5 text-xs text-slate-300">
                   {report.character.name}
                 </span>

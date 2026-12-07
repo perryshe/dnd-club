@@ -47,15 +47,24 @@ export async function createSessionReport(campaignSlug: string, formData: FormDa
   if (character.campaignId !== campaign.id) throw new Error("Персонаж из другой кампании")
   if (!isAdmin && character.userId !== session.user.id) throw new Error("Нет доступа")
 
+  const gameSessionId = String(formData.get("gameSessionId") || "")
+  if (!gameSessionId) throw new Error("Выберите сессию")
+
+  const gameSession = await prisma.status.findUnique({ where: { id: gameSessionId } })
+  if (!gameSession || gameSession.campaignId !== campaign.id) throw new Error("Сессия не найдена")
+  if (gameSession.status !== "done") throw new Error("Отчёт можно добавить только к проведённой сессии")
+
+  const already = await prisma.sessionReport.findFirst({
+    where: { gameSessionId, characterId: character.id },
+    select: { id: true },
+  })
+  if (already) throw new Error("Отчёт к этой сессии уже добавлен")
+
   const title = String(formData.get("title") || "").trim()
   if (title.length < 2) throw new Error("Название слишком короткое")
   if (title.length > 120) throw new Error("Название слишком длинное")
 
   const content = String(formData.get("content") || "").trim().slice(0, 8000)
-
-  const rawDate = String(formData.get("sessionDate") || "").trim()
-  const sessionDate = rawDate ? new Date(`${rawDate}T12:00:00`) : new Date()
-  if (Number.isNaN(sessionDate.getTime())) throw new Error("Некорректная дата")
 
   await prisma.sessionReport.create({
     data: {
@@ -64,7 +73,8 @@ export async function createSessionReport(campaignSlug: string, formData: FormDa
       authorId: session.user.id,
       title,
       content,
-      sessionDate,
+      sessionDate: gameSession.date,
+      gameSessionId: gameSession.id,
       status: "pending",
     },
   })

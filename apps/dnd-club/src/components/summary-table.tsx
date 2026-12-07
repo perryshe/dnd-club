@@ -19,7 +19,7 @@ export type SummaryHero = {
   ac: number
   xp: number
   gold: number
-  /** Участие в последних пяти сессиях кампании. */
+  /** Слава: участие в последних пяти сессиях + по 0,5 за отчёт. */
   sessions: number
   /** Характеристики героя когда-либо менялись. */
   active: boolean
@@ -153,9 +153,12 @@ function rankFor(sessions: number) {
   return RANKS.find((rank) => sessions >= rank.min) ?? RANKS[RANKS.length - 1]
 }
 
-function renownStars(sessions: number): boolean[] {
-  const filled = Math.max(0, Math.min(5, sessions))
-  return Array.from({ length: 5 }, (_, index) => index < filled)
+/** 1 отчёт всегда даёт 0,5 звезды, поэтому слава бывает половинчатой. */
+function renownStars(sessions: number): number[] {
+  const total = Math.max(0, Math.min(5, sessions))
+  return Array.from({ length: 5 }, (_, index) =>
+    total >= index + 1 ? 1 : total > index ? 0.5 : 0,
+  )
 }
 
 function RenownBadge({ sessions, active }: { sessions: number; active?: boolean }) {
@@ -164,12 +167,15 @@ function RenownBadge({ sessions, active }: { sessions: number; active?: boolean 
     <span className="inline-flex items-center gap-1">
       <span
         className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold sm:gap-1.5 sm:px-2 sm:text-[11px] ${rank.className}`}
-        title={`${rank.label}: участие в ${sessions} из 5 последних сессий`}
+        title={`${rank.label}: слава ${sessions.toLocaleString("ru-RU")} из 5 (участие + отчёты)`}
       >
         <span className="font-mono tracking-tight" aria-hidden="true">
           {renownStars(sessions).map((filled, index) => (
-            <span key={index} className={filled ? rank.starClass : "text-slate-600"}>
-              {filled ? "★" : "☆"}
+            <span key={index} className={`relative inline-block ${filled ? rank.starClass : "text-slate-600"}`}>
+              <span className="absolute left-0 top-0 overflow-hidden" style={{ width: `${filled * 100}%` }}>
+                ★
+              </span>
+              ☆
             </span>
           ))}
         </span>
@@ -577,6 +583,7 @@ export default function SummaryTable({
                 type="number"
                 min={0}
                 max={5}
+                step={0.5}
                 value={heroFilters.renown}
                 onChange={(event) => setHeroFilters((prev) => ({ ...prev, renown: event.target.value }))}
                 placeholder="слава ≥"
@@ -702,7 +709,7 @@ export default function SummaryTable({
                     <SortButton label="Золото" active={heroSort?.key === "gold"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("gold")} />
                   </th>
                   <th className={headClass}>
-                    <SortButton label="Слава" active={heroSort?.key === "sessions"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("sessions")} title="Сортировать по славе (участию в сессиях)" />
+                    <SortButton label="Слава" active={heroSort?.key === "sessions"} dir={heroSort?.dir ?? "asc"} onClick={() => toggleHeroSort("sessions")} title="Сортировать по славе (участие + отчёты)" />
                   </th>
                   <th className={`${headClass} text-center`} title="Прямая ссылка на героя">↗</th>
                 </tr>
@@ -813,6 +820,7 @@ export default function SummaryTable({
                         type="number"
                         min={0}
                         max={5}
+                        step={0.5}
                         value={heroFilters.renown}
                         onChange={(event) =>
                           setHeroFilters((prev) => ({ ...prev, renown: event.target.value }))
