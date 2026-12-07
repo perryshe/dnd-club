@@ -207,6 +207,7 @@ export default async function Home() {
 
         <ClubHeader
           club="d21"
+          showExam={session?.user?.role === "sadmin"}
           rightContent={heroCards ? (
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-amber-400/60 bg-slate-950/80 text-amber-200 text-[10px] font-mono tracking-[0.25em] uppercase mb-4">

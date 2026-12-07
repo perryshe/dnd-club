@@ -25,6 +25,8 @@ export default async function RootLayout({
 }) {
   const session = await auth()
   const appVersion = process.env.APP_VERSION || "1.2.0"
+  // Экзамен АиСД доступен только суперадмину.
+  const canSeeExam = session?.user?.role === "sadmin"
 
   let onlineUsers: OnlineUser[] = []
   if (session?.user?.id) {
@@ -83,7 +85,7 @@ export default async function RootLayout({
             activeHref="/"
             session={session}
             t21Url={process.env.NEXT_PUBLIC_T21_GAME_URL}
-            examUrl={process.env.NEXT_PUBLIC_EXAM_CS_URL ?? "/exam/"}
+            examUrl={canSeeExam ? process.env.NEXT_PUBLIC_EXAM_CS_URL ?? "/exam/" : undefined}
             actions={navActions}
           />
           <main className="flex-1">{children}</main>

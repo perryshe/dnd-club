@@ -73,12 +73,15 @@ const telegramUrls: Record<ClubIdMain, string | null> = {
 type ClubHeaderProps = {
   club: ClubIdMain
   rightContent?: React.ReactNode
+  /** Показывать ссылку на АиСД (доступна только суперадмину). */
+  showExam?: boolean
 }
 
-export function ClubHeader({ club, rightContent }: ClubHeaderProps) {
+export function ClubHeader({ club, rightContent, showExam = true }: ClubHeaderProps) {
   const config = clubHeaderConfig[club]
   const style = clubStyles[club]
   const tg = telegramUrls[club]
+  const links = config.links.filter((link) => link.href !== "/exam/" || showExam)
 
   const label = (
     <>
@@ -91,7 +94,7 @@ export function ClubHeader({ club, rightContent }: ClubHeaderProps) {
       </h1>
 
       <nav className={`flex items-center gap-3 text-xs font-mono tracking-wider uppercase mb-8 ${style.link} ${rightContent ? "" : "justify-center"}`}>
-        {config.links.map((link, i) => (
+        {links.map((link, i) => (
           <span key={link.label}>
             {i > 0 && <span className={`${style.linkSep} mx-1`}>·</span>}
             <a href={link.href} className={`${style.link} transition`}>{link.label}</a>
