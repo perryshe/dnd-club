@@ -83,6 +83,7 @@ export default async function RootLayout({
             activeHref="/"
             session={session}
             t21Url={process.env.NEXT_PUBLIC_T21_GAME_URL}
+            examUrl={process.env.NEXT_PUBLIC_EXAM_CS_URL ?? "/exam/"}
             actions={navActions}
           />
           <main className="flex-1">{children}</main>

@@ -23,6 +23,7 @@ type Props = {
   activeHref?: string
   session?: { user?: { role?: string } } | null
   t21Url?: string
+  examUrl?: string
   basePath?: string
   actions?: ReactNode
 }
@@ -44,6 +45,7 @@ const clubHeaderConfig: Record<ClubIdMain, { division: string; links: { label: s
     links: [
       { label: "The dead Band", href: "/dead-band" },
       { label: "Night city", href: "/shards" },
+      { label: "АиСД · экзамен", href: "/exam/" },
     ],
   },
 }
@@ -135,7 +137,7 @@ export function ClubHeader({ club, rightContent }: ClubHeaderProps) {
 
 // --- ClubNav (top bar) ---
 
-export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, basePath, actions }: Props) {
+export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, examUrl, basePath, actions }: Props) {
   const [t21Open, setT21Open] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -197,6 +199,12 @@ export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, basePa
               </button>
             </span>
           )}
+          {examUrl && (
+            <a href={examUrl} className="flex items-center gap-2 font-bold text-emerald-400 hover:text-emerald-300 transition whitespace-nowrap">
+              <span className="w-4 h-4 rounded flex items-center justify-center bg-emerald-600 text-white text-[8px] font-bold shrink-0">A</span>
+              <span className="text-xs">АиСД</span>
+            </a>
+          )}
         </div>
 
         {actions && (
@@ -234,6 +242,16 @@ export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, basePa
                       <span className="w-4 h-4 rounded flex items-center justify-center bg-indigo-600 text-white text-[8px] font-bold shrink-0">#</span>
                       <span className="text-xs">t21 Club</span>
                     </button>
+                  )}
+                  {examUrl && (
+                    <a
+                      href={examUrl}
+                      onClick={() => setMobileOpen(false)}
+                      className="flex items-center gap-2 w-full px-3 py-2.5 text-sm font-semibold text-emerald-400 hover:bg-slate-800 transition"
+                    >
+                      <span className="w-4 h-4 rounded flex items-center justify-center bg-emerald-600 text-white text-[8px] font-bold shrink-0">A</span>
+                      <span className="text-xs">АиСД</span>
+                    </a>
                   )}
                 </div>
               </>

@@ -32,6 +32,7 @@ services:
       - NEXTAUTH_URL=https://d21-club.ru
       - NEXT_PUBLIC_DND_CLUB_URL=https://d21-club.ru
       - NEXT_PUBLIC_T21_GAME_URL=https://d21-club.ru/t21
+      - NEXT_PUBLIC_EXAM_CS_URL=https://d21-club.ru/exam/
       - ADMIN_EMAIL=admin@dnd-club.ru
       - ADMIN_PASSWORD=admin123
       - APP_VERSION=${APP_VERSION:-1.2.0}
@@ -57,6 +58,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  exam-cs:
+    build:
+      context: .
+      dockerfile: apps/exam-cs/Dockerfile
+    container_name: exam-cs
+    restart: always
+    ports:
+      - "3004:80"
 
 volumes:
   pgdata:
