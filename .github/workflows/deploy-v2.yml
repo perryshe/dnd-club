@@ -31,6 +31,19 @@ jobs:
       APP_VERSION: "1.2.${{ github.run_number }}"
 
     steps:
+      # На маленьком диске кэш Docker и старые образы легко съедают всё место:
+      # если диск переполнится, runner падает посреди сборки и оставляет сайт в maintenance.
+      - name: Free disk space
+        run: |
+          df -h /
+          docker system df || true
+          docker image prune -af || true
+          docker builder prune -af || true
+          sudo journalctl --vacuum-size=100M || true
+          sudo apt-get clean || true
+          sudo rm -rf /tmp/* || true
+          df -h /
+
       - name: Sync repository
         run: |
           cd /home/club/Club
@@ -79,6 +92,13 @@ jobs:
           if [ "$CHANGED" = "ALL" ] || grep -qE '^(apps/exam-cs/|\.dockerignore$)' <<< "$CHANGED"; then exam=true; fi
           if [ "$CHANGED" = "ALL" ] || grep -qE '^(docker-compose\.prod\.yml|dnd-club-nginx\.conf|maintenance\.(html|sh)|\.github/workflows/)' <<< "$CHANGED"; then infra=true; fi
           if [ "$CHANGED" = "ALL" ] || grep -qE '^apps/dnd-club/prisma/' <<< "$CHANGED"; then prisma=true; fi
+
+          # Самовосстановление: если неудачный деплой удалил контейнер, а новый не поднялся,
+          # следующий запуск должен его пересобрать, даже если код не менялся.
+          RUNNING="$(docker ps -a --format '{{.Names}}' 2>/dev/null || true)"
+          if ! grep -qx 'dnd-club' <<< "$RUNNING"; then dnd=true; fi
+          if ! grep -qx 't21-game' <<< "$RUNNING"; then t21=true; fi
+          if ! grep -qx 'exam-cs' <<< "$RUNNING"; then exam=true; fi
 
           echo "dnd=$dnd" >> "$GITHUB_OUTPUT"
           echo "t21=$t21" >> "$GITHUB_OUTPUT"
@@ -220,8 +240,6 @@ jobs:
       - name: Prune old images
         if: always()
         run: |
-          docker image prune -f
-          AVAIL=$(df --output=avail -m / | tail -1)
-          if [ "$AVAIL" -lt 3072 ]; then
-            docker builder prune -f --keep-storage 2GB || true
-          fi
+          docker image prune -af
+          docker builder prune -f --keep-storage 2GB || true
+          df -h /
