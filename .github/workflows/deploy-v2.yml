@@ -172,11 +172,14 @@ jobs:
         run: |
           cd /home/club/Club
           for i in $(seq 1 30); do
-            docker compose -f docker-compose.prod.yml exec -T dnd-club-db \
+            docker compose -f docker-compose.prod.yml exec -T db \
               sh -c "PGPASSWORD=dndclub_pass pg_isready -U dndclub -d dndclub" && break
             sleep 2
           done
-          docker compose -f docker-compose.prod.yml exec -T dnd-club npx prisma db push --skip-generate
+          # game_session_id появился как nullable-колонка, поэтому старые отчёты
+          # получают NULL и не могут конфликтовать в новом уникальном индексе.
+          docker compose -f docker-compose.prod.yml exec -T dnd-club \
+            npx prisma db push --skip-generate --accept-data-loss
 
       - name: Seed first one-shot
         if: steps.changes.outputs.dnd == 'true'
