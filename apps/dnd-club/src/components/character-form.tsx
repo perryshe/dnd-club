@@ -143,8 +143,8 @@ export default function CharacterForm({
       (form.querySelector(`[name="${name}"]`) as HTMLInputElement | null)?.value ?? ""
     const generated = generateBaseCharacter(readValue("class"), readValue("race"), level)
 
-    setAbilityScores(generated.stats)
-    setSavingThrows(generated.savingThrows)
+    setAbilityScores(generated.stats as Record<string, number>)
+    setSavingThrows(generated.savingThrows as Record<string, boolean>)
     setSkillProfs(generated.skills)
     setAttacks(generated.attacks)
     setLevel(generated.level)
