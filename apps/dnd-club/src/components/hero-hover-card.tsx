@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import HeroStars from "@/components/hero-stars"
 import { ABILITY_KEYS, ABILITY_NAMES, abilityModifier, formatMod } from "@/lib/character-utils"
+import type { HeroSessionStar } from "@/lib/hero-stars"
 
 export type HeroHoverData = {
   name: string
@@ -32,9 +34,15 @@ export type HeroHoverData = {
 export default function HeroHoverPanel({
   hero,
   accent = "amber",
+  stars = [],
+  starActive = false,
 }: {
   hero: HeroHoverData
   accent?: "amber" | "cyan"
+  /** Звёзды героя по последним сессиям кампании. */
+  stars?: HeroSessionStar[]
+  /** Характеристики героя когда-либо менялись. */
+  starActive?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
@@ -115,6 +123,12 @@ export default function HeroHoverPanel({
                 .filter(Boolean)
                 .join(" • ")}
             </div>
+
+            {stars.length > 0 && (
+              <div className="mt-1.5">
+                <HeroStars stars={stars} active={starActive} />
+              </div>
+            )}
 
             {description && (
               <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-slate-300">{description}</p>

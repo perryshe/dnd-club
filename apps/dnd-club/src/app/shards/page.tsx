@@ -213,7 +213,7 @@ export default async function ShardsPage() {
                         <span className="text-slate-600">СИЛ:{s.str ?? 10} ЛВК:{s.dex ?? 10} ВЫН:{s.con ?? 10}</span>
                       </div>
                     </Link>
-                    <HeroHoverPanel hero={char} accent="cyan" />
+                    <HeroHoverPanel hero={char} accent="cyan" stars={star.stars} starActive={star.active} />
                     {(isAdmin || session?.user?.id === char.userId) && (
                       <DeleteCharacterButton characterId={char.id} />
                     )}

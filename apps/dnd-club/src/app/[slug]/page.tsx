@@ -332,7 +332,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
                             <span className="text-slate-500">СИЛ:{s.str ?? 10} ЛВК:{s.dex ?? 10} ВЫН:{s.con ?? 10}</span>
                           </div>
                         </Link>
-                        <HeroHoverPanel hero={char} accent="amber" />
+                        <HeroHoverPanel hero={char} accent="amber" stars={star.stars} starActive={star.active} />
                         {(isAdmin || session?.user?.id === char.userId) && (
                           <DeleteCharacterButton characterId={char.id} />
                         )}

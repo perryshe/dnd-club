@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import OneShotSection from "@/components/oneshot-section"
 import HeroHoverPanel from "@/components/hero-hover-card"
+import HeroStars from "@/components/hero-stars"
 import SummaryTable, { type SummaryCampaign, type SummaryHero } from "@/components/summary-table"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
 
@@ -65,6 +66,15 @@ export default async function Home() {
     })
   )
 
+  // Последние герои могут быть из черновых кампаний — звёзды для них тоже нужны.
+  await Promise.all(
+    [...new Set(recentHeroes.map((hero) => hero.campaignId))]
+      .filter((campaignId) => !sessionsByCampaign.has(campaignId))
+      .map(async (campaignId) => {
+        sessionsByCampaign.set(campaignId, await getRecentSessions(campaignId))
+      })
+  )
+
   // XP берём из одобренных отчётов, а число сессий и дату последней — из летописи.
   const xpByCampaign = new Map<string, number>()
   for (const row of reportStats) {
@@ -120,6 +130,7 @@ export default async function Home() {
 
   function HeroCard({ hero }: { hero: typeof recentHeroes[number] }) {
     const isDeadBand = hero.campaign.slug === "dead-band"
+    const star = heroStarInfo(hero, sessionsByCampaign.get(hero.campaignId) ?? [])
     const hoverHero = {
       name: hero.name,
       avatarUrl: hero.avatarUrl,
@@ -176,10 +187,18 @@ export default async function Home() {
             }`}>
               {hero.campaign.name}
             </div>
+            <div className="mt-1">
+              <HeroStars stars={star.stars} active={star.active} />
+            </div>
           </div>
         </div>
       </Link>
-      <HeroHoverPanel hero={hoverHero} accent={isDeadBand ? "amber" : "cyan"} />
+      <HeroHoverPanel
+        hero={hoverHero}
+        accent={isDeadBand ? "amber" : "cyan"}
+        stars={star.stars}
+        starActive={star.active}
+      />
       </div>
     )
   }
