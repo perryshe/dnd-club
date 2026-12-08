@@ -68,7 +68,7 @@ export default async function Home() {
 
   // Последние герои могут быть из черновых кампаний — звёзды для них тоже нужны.
   await Promise.all(
-    [...new Set(recentHeroes.map((hero) => hero.campaignId))]
+    Array.from(new Set(recentHeroes.map((hero) => hero.campaignId)))
       .filter((campaignId) => !sessionsByCampaign.has(campaignId))
       .map(async (campaignId) => {
         sessionsByCampaign.set(campaignId, await getRecentSessions(campaignId))

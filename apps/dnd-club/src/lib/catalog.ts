@@ -56,7 +56,9 @@ async function backfillItemDescriptions() {
   })
   if (rows.length === 0) return
 
-  const descriptions = new Map(STANDARD_ITEMS.map((item) => [item.name, item.description]))
+  const descriptions = new Map<string, string>(
+    STANDARD_ITEMS.map((item) => [item.name, item.description]),
+  )
   const updates = rows
     .map((row) => ({ id: row.id, description: descriptions.get(row.name) }))
     .filter((row): row is { id: string; description: string } => !!row.description)

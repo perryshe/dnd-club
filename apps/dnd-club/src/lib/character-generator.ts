@@ -344,7 +344,9 @@ const DEFAULT_PROFILE: ClassProfile = {
   gold: { dice: 5, sides: 4, multiplier: 10 },
 }
 
-const WEIGHTS = new Map(STANDARD_ITEMS.map((item) => [item.name, item.weight]))
+const WEIGHTS = new Map<string, number>(
+  STANDARD_ITEMS.map((item) => [item.name, item.weight]),
+)
 
 function randomInt(maxExclusive: number): number {
   return Math.floor(Math.random() * maxExclusive)

@@ -199,7 +199,7 @@ export default function CatalogAdmin({
   }
 
   function selectRecord(record: CatalogItem | CatalogSpell) {
-    setEditor(editorFromRecord(tab, record))
+    setEditor(editorFromRecord(tab === "items" ? "item" : "spell", record))
     setError("")
   }
 
@@ -263,7 +263,8 @@ export default function CatalogAdmin({
       }
 
       if (advance) {
-        const ordered = visibleRecords(nextList, kind, query, filter)
+        const listTab: Tab = kind === "item" ? "items" : "spells"
+        const ordered = visibleRecords(nextList, listTab, query, filter)
         const index = ordered.findIndex((record) => record.id === saved.id)
         const next = index >= 0 ? ordered[index + 1] ?? null : null
         setEditor(next ? editorFromRecord(kind, next) : null)
