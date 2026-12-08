@@ -6,7 +6,13 @@ import { createCharacter, updateCharacter } from "@/lib/character-actions"
 import { abilityModifier } from "@/lib/character-utils"
 import NumberField from "@/components/number-field"
 import InventoryEditor from "@/components/inventory-editor"
+import SpellEditor from "@/components/spell-editor"
 import { normalizeInventory, type InventoryItem } from "@/lib/inventory"
+import {
+  legacySpellsToEntries,
+  normalizeSpellEntries,
+  type SpellEntry,
+} from "@/lib/dnd-spells"
 
 const ABILITIES = [
   { label: "СИЛ", name: "str" },
@@ -94,6 +100,11 @@ export default function CharacterForm({
   const [proficiencyBonus, setProficiencyBonus] = useState(character?.proficiencyBonus ?? 2)
   const [gold, setGold] = useState(character?.gold ?? 0)
   const [inventory, setInventory] = useState<InventoryItem[]>(() => normalizeInventory(character?.inventory))
+  const [spellEntries, setSpellEntries] = useState<SpellEntry[]>(() => {
+    const stored = normalizeSpellEntries(sheet.spellEntries)
+    if (stored.length > 0) return stored
+    return legacySpellsToEntries(sheet.spells)
+  })
 
   function updateAbility(name: string, value: number) {
     setAbilityScores((prev) => ({ ...prev, [name]: value }))
@@ -113,20 +124,6 @@ export default function CharacterForm({
     setAttacks(attacks.filter((_, idx) => idx !== i))
   }
 
-  function spellsFromSheet(): Record<string, string[]> {
-    const spells = parseSheet(sheet, "spells", {})
-    const result: Record<string, string[]> = {}
-    for (let i = 0; i <= 9; i++) {
-      result[`level_${i}`] = spells[`level_${i}`] || []
-    }
-    return result
-  }
-
-  function spellsToText(level: number): string {
-    const spells = spellsFromSheet()
-    return (spells[`level_${level}`] || []).join("\n")
-  }
-
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setLoading(true)
@@ -139,13 +136,14 @@ export default function CharacterForm({
     formData.set("attacks", JSON.stringify(attacks))
     formData.set("gold", String(gold))
     formData.set("inventory", JSON.stringify(inventory))
+    formData.set("spellEntries", JSON.stringify(spellEntries))
 
+    // Поддерживаем старый формат sheet.spells для совместимости отображения.
     const spells: Record<string, string[]> = {}
-    for (let i = 0; i <= 9; i++) {
-      const val = formData.get(`spells_level_${i}`) as string
-      if (val?.trim()) {
-        spells[`level_${i}`] = val.split("\n").map((s) => s.trim()).filter(Boolean)
-      }
+    for (const entry of spellEntries) {
+      if (!entry.name.trim()) continue
+      const key = `level_${entry.level}`
+      ;(spells[key] ??= []).push(entry.name.trim())
     }
     formData.set("spells", JSON.stringify(spells))
 
@@ -449,21 +447,12 @@ export default function CharacterForm({
             <input name="spellAttackBonus" type="number" defaultValue={parseSheet(sheet, "spellAttackBonus", "")} className={inputClass} />
           </div>
         </div>
-        <div className="grid md:grid-cols-2 gap-4">
-          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((level) => (
-            <div key={level}>
-              <label className={labelClass}>
-                {level === 0 ? "Заговоры" : `${level}-й уровень`}
-              </label>
-              <textarea
-                name={`spells_level_${level}`}
-                rows={2}
-                defaultValue={spellsToText(level)}
-                placeholder="Каждое заклинание с новой строки"
-                className="w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none resize-none text-sm"
-              />
-            </div>
-          ))}
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-sm text-slate-400">Заклинания и заговоры</span>
+            <span className="text-xs text-slate-500">Всего: {spellEntries.length}</span>
+          </div>
+          <SpellEditor entries={spellEntries} onChange={setSpellEntries} inputClass={inputClass} />
         </div>
       </div>
 

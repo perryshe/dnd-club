@@ -9,7 +9,18 @@ import { copyCharacterToCampaign } from "@/lib/oneshot-actions"
 import { abilityModifier, formatMod, ABILITY_NAMES, ABILITY_FULL_NAMES, SKILL_LABELS, SKILL_ABILITY } from "@/lib/character-utils"
 import MobileCharacterSheet from "@/components/character-sheet-mobile"
 import CollapsibleCard from "@/components/collapsible-card"
-import { normalizeInventory } from "@/lib/inventory"
+import {
+  normalizeInventory,
+  inventoryWeight,
+  itemWeight,
+  formatWeight,
+} from "@/lib/inventory"
+import {
+  legacySpellsToEntries,
+  normalizeSpellEntries,
+  groupSpellsByLevel,
+  spellLevelLabel,
+} from "@/lib/dnd-spells"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
 
@@ -59,7 +70,8 @@ export default async function CharacterSheet({
   const savingThrows = (sheet?.savingThrows || {}) as Record<string, boolean>
   const skillProfs = (sheet?.skills || {}) as Record<string, boolean>
   const attacks = (sheet?.attacks || []) as { name: string; atkBonus: string; damage: string; type: string }[]
-  const spells = (sheet?.spells || {}) as Record<string, string[]>
+  const storedSpells = normalizeSpellEntries(sheet?.spellEntries)
+  const spellEntries = storedSpells.length > 0 ? storedSpells : legacySpellsToEntries(sheet?.spells)
   const canDelete = session?.user?.role === "admin" || session?.user?.role === "sadmin" || session?.user?.id === character.userId
   const equipment = character.equipment ? character.equipment.split("\n").filter(Boolean) : []
   const inventory = normalizeInventory(character.inventory)
@@ -354,7 +366,7 @@ export default async function CharacterSheet({
               </CollapsibleCard>
             )}
 
-            {Object.keys(spells).length > 0 && (
+            {spellEntries.length > 0 && (
               <CollapsibleCard title="Магия" className={sectionCard}>
                 {sheet?.spellcastingAbility && (
                   <div className="grid grid-cols-3 gap-2 mb-4 text-sm">
@@ -363,14 +375,40 @@ export default async function CharacterSheet({
                     <div><span className="text-slate-400">Бонус: </span>{sheet.spellAttackBonus}</div>
                   </div>
                 )}
-                <div className="space-y-3">
-                  {Object.entries(spells).map(([level, spellList]) => (
-                    spellList.length > 0 && (
-                      <div key={level}>
-                        <h3 className="text-sm font-semibold text-slate-400 mb-1">{level === "level_0" ? "Заговоры" : `${level.replace("level_", "")}-й уровень`}</h3>
-                        <ul className="list-disc list-inside text-sm text-slate-300">{spellList.map((s, i) => <li key={i}>{s}</li>)}</ul>
+                <div className="space-y-4">
+                  {groupSpellsByLevel(spellEntries).map((group) => (
+                    <div key={group.level}>
+                      <h3 className="text-sm font-semibold text-slate-400 mb-1">
+                        {spellLevelLabel(group.level)}
+                      </h3>
+                      <div className="space-y-2">
+                        {group.spells.map((spell) => (
+                          <div key={spell.id} className="rounded-lg bg-slate-900/50 p-2">
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <span className="font-semibold text-slate-200">{spell.name}</span>
+                              {spell.school && (
+                                <span className="text-xs text-slate-500">{spell.school}</span>
+                              )}
+                              {spell.url && (
+                                <a
+                                  href={spell.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-xs text-cyan-300 hover:text-cyan-200"
+                                >
+                                  ссылка
+                                </a>
+                              )}
+                            </div>
+                            {spell.description && (
+                              <p className="mt-1 text-xs text-slate-400 whitespace-pre-wrap">
+                                {spell.description}
+                              </p>
+                            )}
+                          </div>
+                        ))}
                       </div>
-                    )
+                    </div>
                   ))}
                 </div>
               </CollapsibleCard>
@@ -390,6 +428,9 @@ export default async function CharacterSheet({
                     <li key={item.id} className="text-sm text-slate-300">
                       <span className="font-semibold">{item.name}</span>
                       {item.qty > 1 && <span className="text-slate-500"> ×{item.qty}</span>}
+                      {item.weight > 0 && (
+                        <span className="text-slate-500"> · {formatWeight(itemWeight(item))}</span>
+                      )}
                       {item.note && <span className="text-slate-500"> — {item.note}</span>}
                     </li>
                   ))}
@@ -397,6 +438,12 @@ export default async function CharacterSheet({
               ) : (
                 <p className="text-slate-500 text-sm">Инвентарь пуст</p>
               )}
+              <p className="mt-3 text-right text-sm text-slate-300">
+                Общий вес:{" "}
+                <span className="font-bold text-amber-300">
+                  {formatWeight(inventoryWeight(inventory, gold))}
+                </span>
+              </p>
             </CollapsibleCard>
 
             <CollapsibleCard title="Снаряжение" className={sectionCard}>

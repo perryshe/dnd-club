@@ -7,12 +7,23 @@ import { revalidatePath } from "next/cache"
 import { saveFile } from "./admin-actions"
 import { abilityModifier } from "@/lib/character-utils"
 import { normalizeInventory } from "@/lib/inventory"
+import { normalizeSpellEntries } from "@/lib/dnd-spells"
 
 function parseInventoryField(formData: FormData) {
   const raw = formData.get("inventory")
   if (typeof raw !== "string" || !raw.trim()) return []
   try {
     return normalizeInventory(JSON.parse(raw))
+  } catch {
+    return []
+  }
+}
+
+function parseSpellEntriesField(formData: FormData) {
+  const raw = formData.get("spellEntries")
+  if (typeof raw !== "string" || !raw.trim()) return []
+  try {
+    return normalizeSpellEntries(JSON.parse(raw))
   } catch {
     return []
   }
@@ -76,6 +87,7 @@ export async function createCharacter(slug: string, formData: FormData) {
     skills: JSON.parse(skillsRaw),
     attacks: JSON.parse(attacksRaw),
     spells: JSON.parse(spellsRaw),
+    spellEntries: parseSpellEntriesField(formData),
     featuresAndTraits: getStr("featuresAndTraits"),
     personalityTraits: getStr("personalityTraits"),
     ideals: getStr("ideals"),
@@ -169,6 +181,9 @@ export async function updateCharacter(characterId: string, formData: FormData) {
     skills: JSON.parse(skillsRaw),
     attacks: JSON.parse(attacksRaw),
     spells: JSON.parse(spellsRaw),
+    spellEntries: formData.has("spellEntries")
+      ? parseSpellEntriesField(formData)
+      : normalizeSpellEntries((character.sheet as unknown as Record<string, unknown> | null)?.spellEntries),
     featuresAndTraits: getStr("featuresAndTraits"),
     personalityTraits: getStr("personalityTraits"),
     ideals: getStr("ideals"),

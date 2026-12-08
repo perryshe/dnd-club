@@ -19,9 +19,23 @@ import {
 } from "@/lib/character-utils";
 import NumberField from "@/components/number-field";
 import InventoryEditor from "@/components/inventory-editor";
+import SpellEditor from "@/components/spell-editor";
 import HeroStars from "@/components/hero-stars";
 import type { HeroStarInfo } from "@/lib/hero-stars";
-import { normalizeInventory, type InventoryItem } from "@/lib/inventory";
+import {
+  normalizeInventory,
+  inventoryWeight,
+  itemWeight,
+  formatWeight,
+  type InventoryItem,
+} from "@/lib/inventory";
+import {
+  legacySpellsToEntries,
+  normalizeSpellEntries,
+  groupSpellsByLevel,
+  spellLevelLabel,
+  type SpellEntry,
+} from "@/lib/dnd-spells";
 
 type Tab = "stats" | "combat" | "spells" | "details";
 
@@ -83,11 +97,10 @@ export default function MobileCharacterSheet(props: Props) {
   const [attacks, setAttacks] = useState<{ name: string; atkBonus: string; damage: string; type: string }[]>(
     parseSheet(sheet, "attacks", [])
   );
-  const [spells, setSpells] = useState<Record<string, string[]>>(() => {
-    const s = parseSheet(sheet, "spells", {});
-    const r: Record<string, string[]> = {};
-    for (let i = 0; i <= 9; i++) r["level_" + i] = s["level_" + i] || [];
-    return r;
+  const [spellEntries, setSpellEntries] = useState<SpellEntry[]>(() => {
+    const stored = normalizeSpellEntries(sheet.spellEntries);
+    if (stored.length > 0) return stored;
+    return legacySpellsToEntries(sheet.spells);
   });
   const [name, setName] = useState(character.name || "");
   const [race, setRace] = useState(character.race || "");
@@ -124,13 +137,6 @@ export default function MobileCharacterSheet(props: Props) {
   const [inventory, setInventory] = useState<InventoryItem[]>(() => normalizeInventory(character.inventory));
   const [backstory, setBackstory] = useState(character.backstory || "");
   const [notes, setNotes] = useState(character.notes || "");
-  function spellList(level: number): string[] {
-    return spells["level_" + level] || [];
-  }
-
-  function setSpellList(level: number, list: string[]) {
-    setSpells((prev) => ({ ...prev, ["level_" + level]: list }));
-  }
 
   function addAttack() {
     setAttacks([...attacks, { name: "", atkBonus: "", damage: "", type: "" }]);
@@ -164,7 +170,14 @@ export default function MobileCharacterSheet(props: Props) {
     fd.set("savingThrows", JSON.stringify(savingThrows));
     fd.set("skills", JSON.stringify(skills));
     fd.set("attacks", JSON.stringify(attacks));
-    fd.set("spells", JSON.stringify(spells));
+    const legacySpells: Record<string, string[]> = {};
+    for (const entry of spellEntries) {
+      if (!entry.name.trim()) continue;
+      const key = `level_${entry.level}`;
+      (legacySpells[key] ??= []).push(entry.name.trim());
+    }
+    fd.set("spells", JSON.stringify(legacySpells));
+    fd.set("spellEntries", JSON.stringify(spellEntries));
     fd.set("hp", String(hp));
     fd.set("maxHp", String(maxHp));
     fd.set("tempHp", String(tempHp));
@@ -592,8 +605,6 @@ export default function MobileCharacterSheet(props: Props) {
     );
   }
   function renderSpellsTab() {
-    const spellLevels = [0, 1, 2, 3, 4, 7];
-
     return (
       <div className="space-y-4">
         <Section title="Параметры магии">
@@ -625,40 +636,46 @@ export default function MobileCharacterSheet(props: Props) {
           </div>
         </Section>
 
-        {spellLevels.map((lvl) => {
-          const list = spellList(lvl);
-          const label = lvl === 0 ? "Заговоры" : lvl + "-й уровень";
-          const maxSlots = lvl === 0 ? 8 : lvl === 7 ? 8 : 12;
-          if (!canEdit && list.length === 0) return null;
-          return (
-            <Section key={lvl} title={label}>
-              <div className="space-y-2">
-                {Array.from({ length: maxSlots }).map((_, i) => {
-                  const val = list[i] || "";
-                  if (!canEdit && !val) return null;
-                  return (
-                    <div key={i}>
-                      {canEdit ? (
-                        <input
-                          value={val}
-                          onChange={(e) => {
-                            const updated = [...list];
-                            updated[i] = e.target.value;
-                            setSpellList(lvl, updated);
-                          }}
-                          className={inputClass}
-                          placeholder={"Spell " + (i + 1)}
-                        />
-                      ) : (
-                        <div className="text-sm text-slate-300 py-0.5">{val}</div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </Section>
-          );
-        })}
+        <Section title="Заклинания и заговоры">
+          {canEdit ? (
+            <SpellEditor entries={spellEntries} onChange={setSpellEntries} inputClass={inputClass} />
+          ) : spellEntries.length === 0 ? (
+            <p className="text-sm text-slate-500">Заклинаний нет.</p>
+          ) : (
+            <div className="space-y-4">
+              {groupSpellsByLevel(spellEntries).map((group) => (
+                <div key={group.level}>
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {spellLevelLabel(group.level)}
+                  </h3>
+                  <div className="space-y-2">
+                    {group.spells.map((spell) => (
+                      <div key={spell.id} className="rounded-lg border border-slate-700 bg-slate-800/40 p-2">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <span className="font-semibold text-slate-200">{spell.name}</span>
+                          {spell.school && <span className="text-xs text-slate-500">{spell.school}</span>}
+                          {spell.url && (
+                            <a
+                              href={spell.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs text-cyan-300 hover:text-cyan-200"
+                            >
+                              ссылка
+                            </a>
+                          )}
+                        </div>
+                        {spell.description && (
+                          <p className="mt-1 text-xs text-slate-400 whitespace-pre-wrap">{spell.description}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Section>
       </div>
     );
   }
@@ -699,11 +716,20 @@ export default function MobileCharacterSheet(props: Props) {
                     <li key={item.id} className="text-sm text-slate-300">
                       <span className="font-semibold">{item.name}</span>
                       {item.qty > 1 && <span className="text-slate-500"> ×{item.qty}</span>}
+                      {item.weight > 0 && (
+                        <span className="text-slate-500"> · {formatWeight(itemWeight(item))}</span>
+                      )}
                       {item.note && <span className="text-slate-500"> — {item.note}</span>}
                     </li>
                   ))}
                 </ul>
               )}
+              <p className="text-right text-sm text-slate-300">
+                Общий вес:{" "}
+                <span className="font-bold text-amber-300">
+                  {formatWeight(inventoryWeight(inventory, gold))}
+                </span>
+              </p>
             </div>
           )}
         </Section>
