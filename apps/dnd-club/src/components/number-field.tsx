@@ -13,6 +13,8 @@ type Props = Omit<
   /** Значение, если поле оставили пустым. По умолчанию — последнее корректное. */
   fallback?: number
   allowNegative?: boolean
+  /** Разрешить дробные значения (точка или запятая как разделитель). */
+  allowDecimal?: boolean
 }
 
 /**
@@ -29,6 +31,7 @@ export default function NumberField({
   max,
   fallback,
   allowNegative = false,
+  allowDecimal = false,
   className,
   ...rest
 }: Props) {
@@ -42,11 +45,11 @@ export default function NumberField({
   function clamp(n: number) {
     if (min !== undefined) n = Math.max(min, n)
     if (max !== undefined) n = Math.min(max, n)
-    return n
+    return allowDecimal ? Math.round(n * 100) / 100 : n
   }
 
   function normalize(raw: string): number {
-    const trimmed = raw.trim()
+    const trimmed = raw.trim().replace(",", ".")
     const parsed = Number(trimmed)
     if (trimmed === "" || !Number.isFinite(parsed)) {
       return clamp(fallback ?? value)
@@ -56,6 +59,17 @@ export default function NumberField({
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const raw = e.target.value
+    if (allowDecimal) {
+      const cleaned = raw
+        .replace(",", ".")
+        .replace(allowNegative ? /[^\d.-]/g : /[^\d.]/g, "")
+        .replace(/(?!^)-/g, "")
+      // Оставляем только первую точку.
+      const parts = cleaned.split(".")
+      const next = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : cleaned
+      setDraft(next)
+      return
+    }
     const cleaned = allowNegative
       ? raw.replace(/[^\d-]/g, "").replace(/(?!^)-/g, "")
       : raw.replace(/\D/g, "")
@@ -73,8 +87,16 @@ export default function NumberField({
     <input
       {...rest}
       type="text"
-      inputMode={allowNegative ? "text" : "numeric"}
-      pattern={allowNegative ? "-?[0-9]*" : "[0-9]*"}
+      inputMode={allowDecimal ? "decimal" : allowNegative ? "text" : "numeric"}
+      pattern={
+        allowDecimal
+          ? allowNegative
+            ? "-?[0-9]*[.,]?[0-9]*"
+            : "[0-9]*[.,]?[0-9]*"
+          : allowNegative
+            ? "-?[0-9]*"
+            : "[0-9]*"
+      }
       autoComplete="off"
       value={draft}
       onChange={handleChange}

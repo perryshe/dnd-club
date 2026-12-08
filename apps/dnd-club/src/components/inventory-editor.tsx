@@ -1,7 +1,13 @@
 "use client"
 
 import NumberField from "@/components/number-field"
-import type { InventoryItem } from "@/lib/inventory"
+import {
+  formatWeight,
+  inventoryWeight,
+  itemWeight,
+  type InventoryItem,
+} from "@/lib/inventory"
+import { STANDARD_ITEMS, STANDARD_ITEM_CATEGORIES } from "@/lib/dnd-items"
 
 type Props = {
   gold: number
@@ -14,12 +20,14 @@ type Props = {
 const fieldClass =
   "w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none text-sm"
 
+function makeId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `item-${Math.random().toString(36).slice(2)}`
+}
+
 function newItem(): InventoryItem {
-  const id =
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `item-${Math.random().toString(36).slice(2)}`
-  return { id, name: "", qty: 1, note: "" }
+  return { id: makeId(), name: "", qty: 1, note: "", weight: 0 }
 }
 
 export default function InventoryEditor({
@@ -29,12 +37,30 @@ export default function InventoryEditor({
   onItemsChange,
   inputClass = fieldClass,
 }: Props) {
+  const total = inventoryWeight(items, gold)
+
   function updateItem(id: string, patch: Partial<InventoryItem>) {
     onItemsChange(items.map((item) => (item.id === id ? { ...item, ...patch } : item)))
   }
 
   function removeItem(id: string) {
     onItemsChange(items.filter((item) => item.id !== id))
+  }
+
+  function addStandardItem(name: string) {
+    const standard = STANDARD_ITEMS.find((entry) => entry.name === name)
+    if (!standard) return
+    const existing = items.find(
+      (item) => item.name.trim().toLowerCase() === standard.name.toLowerCase(),
+    )
+    if (existing) {
+      updateItem(existing.id, { qty: existing.qty + 1 })
+      return
+    }
+    onItemsChange([
+      ...items,
+      { id: makeId(), name: standard.name, qty: 1, note: "", weight: standard.weight },
+    ])
   }
 
   return (
@@ -61,6 +87,9 @@ export default function InventoryEditor({
             </button>
           ))}
         </div>
+        <p className="mt-1 text-[11px] text-slate-500">
+          {gold} зм · вес {formatWeight(gold / 50)} (50 монет = 1 фунт)
+        </p>
       </div>
 
       <div>
@@ -74,6 +103,27 @@ export default function InventoryEditor({
             + Предмет
           </button>
         </div>
+
+        <select
+          value=""
+          onChange={(e) => {
+            addStandardItem(e.target.value)
+            e.currentTarget.value = ""
+          }}
+          className={inputClass + " mb-3"}
+          aria-label="Добавить стандартный предмет"
+        >
+          <option value="">Добавить стандартный предмет…</option>
+          {STANDARD_ITEM_CATEGORIES.map((category) => (
+            <optgroup key={category} label={category}>
+              {STANDARD_ITEMS.filter((item) => item.category === category).map((item) => (
+                <option key={item.name} value={item.name}>
+                  {item.name} · {formatWeight(item.weight)}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
 
         {items.length === 0 && (
           <p className="text-sm text-slate-500">Пока пусто. Добавь первый предмет.</p>
@@ -106,6 +156,24 @@ export default function InventoryEditor({
                   ×
                 </button>
               </div>
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-1 text-[11px] text-slate-500">
+                  Вес ед.
+                  <NumberField
+                    min={0}
+                    max={9999}
+                    allowDecimal
+                    value={item.weight}
+                    onValueChange={(weight) => updateItem(item.id, { weight })}
+                    aria-label="Вес одной единицы в фунтах"
+                    className="w-16 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-center text-xs outline-none focus:border-amber-400"
+                  />
+                  фнт
+                </label>
+                <span className="ml-auto text-[11px] text-slate-500">
+                  итого: {formatWeight(itemWeight(item))}
+                </span>
+              </div>
               <input
                 value={item.note}
                 onChange={(e) => updateItem(item.id, { note: e.target.value })}
@@ -115,6 +183,12 @@ export default function InventoryEditor({
             </div>
           ))}
         </div>
+
+        {items.length > 0 && (
+          <p className="mt-3 text-right text-sm text-slate-300">
+            Общий вес: <span className="font-bold text-amber-300">{formatWeight(total)}</span>
+          </p>
+        )}
       </div>
     </div>
   )
