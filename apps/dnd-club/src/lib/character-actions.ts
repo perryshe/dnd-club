@@ -87,7 +87,7 @@ export async function createCharacter(slug: string, formData: FormData) {
     skills: JSON.parse(skillsRaw),
     attacks: JSON.parse(attacksRaw),
     spells: JSON.parse(spellsRaw),
-    spellEntries: parseSpellEntriesField(formData),
+    spellEntries: parseSpellEntriesField(formData) as unknown as Prisma.InputJsonValue,
     featuresAndTraits: getStr("featuresAndTraits"),
     personalityTraits: getStr("personalityTraits"),
     ideals: getStr("ideals"),
@@ -181,9 +181,9 @@ export async function updateCharacter(characterId: string, formData: FormData) {
     skills: JSON.parse(skillsRaw),
     attacks: JSON.parse(attacksRaw),
     spells: JSON.parse(spellsRaw),
-    spellEntries: formData.has("spellEntries")
+    spellEntries: (formData.has("spellEntries")
       ? parseSpellEntriesField(formData)
-      : normalizeSpellEntries((character.sheet as unknown as Record<string, unknown> | null)?.spellEntries),
+      : normalizeSpellEntries((character.sheet as unknown as Record<string, unknown> | null)?.spellEntries)) as unknown as Prisma.InputJsonValue,
     featuresAndTraits: getStr("featuresAndTraits"),
     personalityTraits: getStr("personalityTraits"),
     ideals: getStr("ideals"),
