@@ -314,6 +314,7 @@ export default function CatalogAdmin({
     const { kind, draft } = editor
     const recordId = draft.id
     const recordName = draft.name
+    if (!recordId) return
     if (!window.confirm(`Удалить «${recordName}» из каталога?`)) return
 
     const snapshot: CatalogItem | CatalogSpell | undefined =
