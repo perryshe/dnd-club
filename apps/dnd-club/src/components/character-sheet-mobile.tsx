@@ -64,6 +64,8 @@ type Props = {
   heroStars?: HeroStarInfo;
   catalogItems?: CatalogItem[];
   catalogSpells?: CatalogSpell[];
+  /** "desktop" — встраиваемый редактор с вкладками без мобильного низа. */
+  variant?: "mobile" | "desktop";
 };
 
 function parseSheet(sheet: Record<string, any>, field: string, def: any = {}) {
@@ -72,6 +74,7 @@ function parseSheet(sheet: Record<string, any>, field: string, def: any = {}) {
 
 export default function MobileCharacterSheet(props: Props) {
   const { character, isOwner, isAdmin, accentColor, accentBorder, heroStars } = props;
+  const isDesktop = props.variant === "desktop";
   const catalogItems = props.catalogItems ?? [];
   const catalogSpells = props.catalogSpells ?? [];
   const canEdit = isOwner || isAdmin;
@@ -247,7 +250,7 @@ export default function MobileCharacterSheet(props: Props) {
   }
 
   function Section({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
-    const isOpen = openSections[title] ?? defaultOpen;
+    const isOpen = openSections[title] ?? (defaultOpen || isDesktop);
     return (
       <div className={sectionClass}>
         <button
@@ -274,7 +277,7 @@ export default function MobileCharacterSheet(props: Props) {
   }
   function renderStatsTab() {
     return (
-      <div className="space-y-4">
+      <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
         <Section title="Основная информация" defaultOpen={false}>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
@@ -426,7 +429,7 @@ export default function MobileCharacterSheet(props: Props) {
   }
   function renderCombatTab() {
     return (
-      <div className="space-y-4">
+      <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
         <Section title="Хиты и защита">
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -611,7 +614,7 @@ export default function MobileCharacterSheet(props: Props) {
   }
   function renderSpellsTab() {
     return (
-      <div className="space-y-4">
+      <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
         <Section title="Параметры магии">
           <div className="grid grid-cols-3 gap-2 text-sm">
             <div>
@@ -703,7 +706,7 @@ export default function MobileCharacterSheet(props: Props) {
     ];
 
     return (
-      <div className="space-y-4">
+      <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
         <Section title="Золото и инвентарь">
           {canEdit ? (
             <InventoryEditor
@@ -769,6 +772,57 @@ export default function MobileCharacterSheet(props: Props) {
       </div>
     );
   }
+  if (isDesktop) {
+    return (
+      <div className="text-white">
+        <div className="sticky top-0 z-30 -mx-4 mb-5 border-b border-slate-800 bg-slate-900/95 px-4 py-3 backdrop-blur">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(TAB_LABELS) as Tab[]).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={
+                    "rounded-lg border px-3 py-1.5 text-sm font-semibold transition " +
+                    (activeTab === tab
+                      ? "border-amber-500 bg-amber-600/30 text-amber-100"
+                      : "border-slate-700 bg-slate-900/60 text-slate-400 hover:border-amber-700/70 hover:text-amber-200")
+                  }
+                >
+                  {TAB_LABELS[tab]}
+                </button>
+              ))}
+            </div>
+            <div className="ml-auto flex flex-wrap items-center gap-3">
+              {error && <span className="text-sm text-red-400">{error}</span>}
+              {success && <span className="text-sm text-green-400">Сохранено</span>}
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={isPending}
+                  className={
+                    "rounded-lg px-5 py-2 text-sm font-semibold text-white transition " +
+                    (success ? "bg-green-600 hover:bg-green-500" : "bg-amber-600 hover:bg-amber-500") +
+                    (isPending ? " opacity-50" : "")
+                  }
+                >
+                  {isPending ? "Сохранение…" : success ? "Сохранено" : "Сохранить"}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {activeTab === "stats" && renderStatsTab()}
+        {activeTab === "combat" && renderCombatTab()}
+        {activeTab === "spells" && renderSpellsTab()}
+        {activeTab === "details" && renderDetailsTab()}
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-900 text-white flex flex-col pb-16">
       <div ref={headerRef} className="sticky top-0 z-30 bg-slate-900/95 border-b border-slate-800 px-4 py-3">

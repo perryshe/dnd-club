@@ -35,7 +35,7 @@ export default async function CatalogAdminPage() {
         </div>
       </header>
 
-      <main className="container mx-auto max-w-5xl px-4 pb-16">
+      <main className="container mx-auto max-w-6xl px-4 pb-16">
         <section className="rounded-xl border border-slate-700 bg-slate-800 p-4 sm:p-6">
           <CatalogAdmin items={items} spells={spells} />
         </section>

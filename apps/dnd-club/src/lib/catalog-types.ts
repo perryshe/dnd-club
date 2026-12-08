@@ -7,6 +7,8 @@ export type CatalogItem = {
   /** Вес одной единицы предмета в фунтах. */
   weight: number
   description: string
+  /** ISO-дата последнего изменения (для сортировки «недавно правленные»). */
+  updatedAt?: string
 }
 
 export type CatalogSpell = {
@@ -17,6 +19,8 @@ export type CatalogSpell = {
   school: string
   description: string
   url: string
+  /** ISO-дата последнего изменения (для сортировки «недавно правленные»). */
+  updatedAt?: string
 }
 
 export const DEFAULT_ITEM_CATEGORY = "Прочее"

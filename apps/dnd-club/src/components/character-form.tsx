@@ -1,9 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createCharacter, updateCharacter } from "@/lib/character-actions"
 import { abilityModifier } from "@/lib/character-utils"
+import { generateBaseCharacter } from "@/lib/character-generator"
 import NumberField from "@/components/number-field"
 import InventoryEditor from "@/components/inventory-editor"
 import SpellEditor from "@/components/spell-editor"
@@ -103,7 +104,27 @@ export default function CharacterForm({
     parseSheet(sheet, "attacks", [])
   )
   const [proficiencyBonus, setProficiencyBonus] = useState(character?.proficiencyBonus ?? 2)
+  const [level, setLevel] = useState(character?.level ?? 1)
+  const [hp, setHp] = useState(character?.hp ?? 10)
+  const [maxHp, setMaxHp] = useState(character?.maxHp ?? 10)
+  const [tempHp, setTempHp] = useState(character?.tempHp ?? 0)
+  const [ac, setAc] = useState(character?.ac ?? 10)
+  const [initiative, setInitiative] = useState(
+    character?.initiative || abilityModifier(stats.dex ?? 10)
+  )
+  const [speed, setSpeed] = useState(character?.speed ?? 30)
+  const [hitDice, setHitDice] = useState(character?.hitDice ?? "d10")
+  const [hitDiceTotal, setHitDiceTotal] = useState(character?.hitDiceTotal ?? 1)
+  const [spellcastingAbility, setSpellcastingAbility] = useState(
+    parseSheet(sheet, "spellcastingAbility", "")
+  )
+  const [spellSaveDc, setSpellSaveDc] = useState(parseSheet(sheet, "spellSaveDc", 0))
+  const [spellAttackBonus, setSpellAttackBonus] = useState(
+    parseSheet(sheet, "spellAttackBonus", "")
+  )
   const [gold, setGold] = useState(character?.gold ?? 0)
+  const [notice, setNotice] = useState("")
+  const formRef = useRef<HTMLFormElement>(null)
   const [inventory, setInventory] = useState<InventoryItem[]>(() => normalizeInventory(character?.inventory))
   const [spellEntries, setSpellEntries] = useState<SpellEntry[]>(() => {
     const stored = normalizeSpellEntries(sheet.spellEntries)
@@ -113,6 +134,38 @@ export default function CharacterForm({
 
   function updateAbility(name: string, value: number) {
     setAbilityScores((prev) => ({ ...prev, [name]: value }))
+  }
+
+  function handleGenerate() {
+    const form = formRef.current
+    if (!form) return
+    const readValue = (name: string) =>
+      (form.querySelector(`[name="${name}"]`) as HTMLInputElement | null)?.value ?? ""
+    const generated = generateBaseCharacter(readValue("class"), readValue("race"), level)
+
+    setAbilityScores(generated.stats)
+    setSavingThrows(generated.savingThrows)
+    setSkillProfs(generated.skills)
+    setAttacks(generated.attacks)
+    setLevel(generated.level)
+    setHp(generated.hp)
+    setMaxHp(generated.maxHp)
+    setTempHp(0)
+    setAc(generated.ac)
+    setInitiative(generated.initiative)
+    setSpeed(generated.speed)
+    setProficiencyBonus(generated.proficiencyBonus)
+    setHitDice(generated.hitDice)
+    setHitDiceTotal(generated.hitDiceTotal)
+    setGold(generated.gold)
+    setInventory(generated.inventory)
+    setSpellcastingAbility(generated.spellcastingAbility)
+    setSpellSaveDc(generated.spellSaveDc)
+    setSpellAttackBonus(generated.spellAttackBonus)
+    setError("")
+    setNotice(
+      `Сгенерирован базовый герой: характеристики 4d6, стартовый набор и ${generated.gold} зм по правилам 5e.`
+    )
   }
 
   function addAttack() {
@@ -171,7 +224,26 @@ export default function CharacterForm({
   const sectionClass = "bg-slate-800/50 rounded-xl p-6"
 
   return (
-      <form onSubmit={handleSubmit} encType="multipart/form-data" className="space-y-8">
+      <form ref={formRef} onSubmit={handleSubmit} encType="multipart/form-data" className="space-y-8">
+      <div className="rounded-xl border border-amber-700/50 bg-amber-950/20 p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-amber-200">Быстрый старт по правилам D&amp;D 5e</p>
+            <p className="mt-1 text-xs text-slate-400">
+              Заполните класс и расу, затем нажмите кнопку: характеристики 4d6 (худший бросок
+              отбрасывается), хиты, КД, спасброски, навыки, стартовый набор класса и золото.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleGenerate}
+            className="shrink-0 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-500"
+          >
+            🎲 Сгенерировать базового
+          </button>
+        </div>
+        {notice && <p className="mt-2 text-xs text-green-400">{notice}</p>}
+      </div>
       <div className={sectionClass}>
         <h2 className="text-lg font-bold mb-4 text-amber-400">Основная информация</h2>
         <div className="grid md:grid-cols-3 gap-4">
@@ -189,7 +261,7 @@ export default function CharacterForm({
           </div>
           <div>
             <label className={labelClass}>Уровень</label>
-            <input name="level" type="number" min={1} defaultValue={character?.level ?? 1} className={inputClass} />
+            <input name="level" type="number" min={1} value={level} onChange={(e) => setLevel(Number(e.target.value) || 1)} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Архетип / Предыстория</label>
@@ -238,27 +310,27 @@ export default function CharacterForm({
         <div className="grid md:grid-cols-4 gap-4">
           <div>
             <label className={labelClass}>HP (текущие)</label>
-            <input name="hp" type="number" min={1} defaultValue={character?.hp ?? 10} className={inputClass} />
+            <input name="hp" type="number" min={1} value={hp} onChange={(e) => setHp(Number(e.target.value) || 0)} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Макс. HP</label>
-            <input name="maxHp" type="number" min={1} defaultValue={character?.maxHp ?? 10} className={inputClass} />
+            <input name="maxHp" type="number" min={1} value={maxHp} onChange={(e) => setMaxHp(Number(e.target.value) || 1)} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Врем. HP</label>
-            <input name="tempHp" type="number" min={0} defaultValue={character?.tempHp ?? 0} className={inputClass} />
+            <input name="tempHp" type="number" min={0} value={tempHp} onChange={(e) => setTempHp(Number(e.target.value) || 0)} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>КД (Класс брони)</label>
-            <input name="ac" type="number" min={1} defaultValue={character?.ac ?? 10} className={inputClass} />
+            <input name="ac" type="number" min={1} value={ac} onChange={(e) => setAc(Number(e.target.value) || 1)} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Инициатива</label>
-            <input name="initiative" type="number" defaultValue={character?.initiative || abilityModifier(abilityScores.dex)} className={inputClass} />
+            <input name="initiative" type="number" value={initiative} onChange={(e) => setInitiative(Number(e.target.value) || 0)} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Скорость</label>
-            <input name="speed" type="number" min={0} defaultValue={character?.speed ?? 30} className={inputClass} />
+            <input name="speed" type="number" min={0} value={speed} onChange={(e) => setSpeed(Number(e.target.value) || 0)} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Бонус мастерства</label>
@@ -280,11 +352,11 @@ export default function CharacterForm({
           </div>
           <div>
             <label className={labelClass}>Кость хитов</label>
-            <input name="hitDice" className={inputClass} defaultValue={character?.hitDice ?? "d10"} placeholder="к8, к10, к12..." />
+            <input name="hitDice" className={inputClass} value={hitDice} onChange={(e) => setHitDice(e.target.value)} placeholder="к8, к10, к12..." />
           </div>
           <div>
             <label className={labelClass}>Кол-во костей хитов</label>
-            <input name="hitDiceTotal" type="number" min={1} defaultValue={character?.hitDiceTotal ?? 1} className={inputClass} />
+            <input name="hitDiceTotal" type="number" min={1} value={hitDiceTotal} onChange={(e) => setHitDiceTotal(Number(e.target.value) || 1)} className={inputClass} />
           </div>
         </div>
       </div>
@@ -441,15 +513,15 @@ export default function CharacterForm({
         <div className="grid md:grid-cols-3 gap-4 mb-4">
           <div>
             <label className={labelClass}>Заговорная х-ка</label>
-            <input name="spellcastingAbility" className={inputClass} defaultValue={parseSheet(sheet, "spellcastingAbility", "")} placeholder="МДР, ИНТ, ХАР..." />
+            <input name="spellcastingAbility" className={inputClass} value={spellcastingAbility} onChange={(e) => setSpellcastingAbility(e.target.value)} placeholder="МДР, ИНТ, ХАР..." />
           </div>
           <div>
             <label className={labelClass}>Сл спасброска</label>
-            <input name="spellSaveDc" type="number" defaultValue={parseSheet(sheet, "spellSaveDc", "")} className={inputClass} />
+            <input name="spellSaveDc" type="number" value={spellSaveDc} onChange={(e) => setSpellSaveDc(Number(e.target.value) || 0)} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Бонус атаки</label>
-            <input name="spellAttackBonus" type="number" defaultValue={parseSheet(sheet, "spellAttackBonus", "")} className={inputClass} />
+            <input name="spellAttackBonus" type="text" value={spellAttackBonus} onChange={(e) => setSpellAttackBonus(e.target.value)} placeholder="+5" className={inputClass} />
           </div>
         </div>
         <div className="mt-4">

@@ -49,8 +49,10 @@ function revalidateCatalog() {
   revalidatePath("/admin")
 }
 
-/** Создаёт или обновляет предмет каталога. */
-export async function saveCatalogItem(formData: FormData) {
+/** Создаёт или обновляет предмет каталога. Возвращает сохранённую запись. */
+export async function saveCatalogItem(
+  formData: FormData,
+): Promise<{ id: string; name: string }> {
   await requireSAdmin()
 
   const id = readString(formData, "id", 64)
@@ -61,15 +63,18 @@ export async function saveCatalogItem(formData: FormData) {
   const weight = clampNumber(formData.get("weight"), 0, 9999)
   const description = readString(formData, "description", 2000)
 
+  let saved: { id: string; name: string }
   try {
     if (id) {
-      await prisma.catalogItem.update({
+      saved = await prisma.catalogItem.update({
         where: { id },
         data: { name, category, weight, description },
+        select: { id: true, name: true },
       })
     } else {
-      await prisma.catalogItem.create({
+      saved = await prisma.catalogItem.create({
         data: { name, category, weight, description },
+        select: { id: true, name: true },
       })
     }
   } catch (error) {
@@ -77,6 +82,7 @@ export async function saveCatalogItem(formData: FormData) {
   }
 
   revalidateCatalog()
+  return saved
 }
 
 /** Удаляет предмет каталога. */
@@ -90,8 +96,10 @@ export async function deleteCatalogItem(id: string) {
   revalidateCatalog()
 }
 
-/** Создаёт или обновляет заклинание каталога. */
-export async function saveCatalogSpell(formData: FormData) {
+/** Создаёт или обновляет заклинание каталога. Возвращает сохранённую запись. */
+export async function saveCatalogSpell(
+  formData: FormData,
+): Promise<{ id: string; name: string }> {
   await requireSAdmin()
 
   const id = readString(formData, "id", 64)
@@ -107,15 +115,18 @@ export async function saveCatalogSpell(formData: FormData) {
     throw new Error("Ссылка должна начинаться с http:// или https://")
   }
 
+  let saved: { id: string; name: string }
   try {
     if (id) {
-      await prisma.catalogSpell.update({
+      saved = await prisma.catalogSpell.update({
         where: { id },
         data: { name, level, school, description, url },
+        select: { id: true, name: true },
       })
     } else {
-      await prisma.catalogSpell.create({
+      saved = await prisma.catalogSpell.create({
         data: { name, level, school, description, url },
+        select: { id: true, name: true },
       })
     }
   } catch (error) {
@@ -123,6 +134,7 @@ export async function saveCatalogSpell(formData: FormData) {
   }
 
   revalidateCatalog()
+  return saved
 }
 
 /** Удаляет заклинание каталога. */

@@ -14,7 +14,8 @@ function staticItems(): CatalogItem[] {
     name: item.name,
     category: item.category,
     weight: item.weight,
-    description: "",
+    description: item.description,
+    updatedAt: "",
   }))
 }
 
@@ -26,6 +27,7 @@ function staticSpells(): CatalogSpell[] {
     school: spell.school,
     description: spell.description,
     url: "",
+    updatedAt: "",
   }))
 }
 
@@ -37,10 +39,37 @@ async function seedItemsIfEmpty() {
       name: item.name,
       category: item.category || DEFAULT_ITEM_CATEGORY,
       weight: item.weight,
-      description: "",
+      description: item.description,
     })),
     skipDuplicates: true,
   })
+}
+
+/**
+ * Дозаполняет описания у предметов, засеянных до появления SRD-описаний.
+ * Пустые описания остаются пустыми, если предмета нет в стандартном каталоге.
+ */
+async function backfillItemDescriptions() {
+  const rows = await prisma.catalogItem.findMany({
+    where: { description: "" },
+    select: { id: true, name: true },
+  })
+  if (rows.length === 0) return
+
+  const descriptions = new Map(STANDARD_ITEMS.map((item) => [item.name, item.description]))
+  const updates = rows
+    .map((row) => ({ id: row.id, description: descriptions.get(row.name) }))
+    .filter((row): row is { id: string; description: string } => !!row.description)
+
+  if (updates.length === 0) return
+  await Promise.all(
+    updates.map((row) =>
+      prisma.catalogItem.update({
+        where: { id: row.id },
+        data: { description: row.description },
+      }),
+    ),
+  )
 }
 
 async function seedSpellsIfEmpty() {
@@ -62,6 +91,7 @@ async function seedSpellsIfEmpty() {
 export async function getCatalogItems(): Promise<CatalogItem[]> {
   try {
     await seedItemsIfEmpty()
+    await backfillItemDescriptions()
     const rows = await prisma.catalogItem.findMany({ orderBy: { name: "asc" } })
     return rows.map((row) => ({
       id: row.id,
@@ -69,6 +99,7 @@ export async function getCatalogItems(): Promise<CatalogItem[]> {
       category: row.category,
       weight: row.weight,
       description: row.description,
+      updatedAt: row.updatedAt.toISOString(),
     }))
   } catch (error) {
     console.error("Не удалось загрузить каталог предметов, использую статический", error)
@@ -90,6 +121,7 @@ export async function getCatalogSpells(): Promise<CatalogSpell[]> {
       school: row.school,
       description: row.description,
       url: row.url,
+      updatedAt: row.updatedAt.toISOString(),
     }))
   } catch (error) {
     console.error("Не удалось загрузить каталог заклинаний, использую статический", error)
