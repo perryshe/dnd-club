@@ -27,6 +27,7 @@ export const SPELL_SCHOOLS = [
   "Очарование",
   "Преобразование",
   "Прорицание",
+  "Восстановление",
 ]
 
 export const STANDARD_SPELLS: StandardSpell[] = [
