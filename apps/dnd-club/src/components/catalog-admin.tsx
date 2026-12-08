@@ -265,7 +265,7 @@ export default function CatalogAdmin({
       if (advance) {
         const ordered = visibleRecords(nextList, kind, query, filter)
         const index = ordered.findIndex((record) => record.id === saved.id)
-        const next = ordered[index + 1] ?? null
+        const next = index >= 0 ? ordered[index + 1] ?? null : null
         setEditor(next ? editorFromRecord(kind, next) : null)
       } else {
         setEditor({ kind, draft: { ...draft, id: saved.id, name: saved.name } })
