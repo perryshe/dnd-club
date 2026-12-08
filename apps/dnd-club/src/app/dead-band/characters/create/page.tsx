@@ -3,11 +3,17 @@ import { auth } from "@/lib/auth"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import CreateCharacterForm from "./form"
+import { getCatalogItems, getCatalogSpells } from "@/lib/catalog"
 
 export default async function CreateCharacterPage() {
   const session = await auth()
   if (!session?.user) redirect("/login")
   if (session.user.role === "pending") redirect("/dead-band")
+
+  const [catalogItems, catalogSpells] = await Promise.all([
+    getCatalogItems(),
+    getCatalogSpells(),
+  ])
 
   return (
     <div className="min-h-screen bg-slate-900 text-white">
@@ -25,7 +31,7 @@ export default async function CreateCharacterPage() {
 
       <main className="container mx-auto px-4 pb-16">
         <div className="max-w-4xl">
-          <CreateCharacterForm />
+          <CreateCharacterForm catalogItems={catalogItems} catalogSpells={catalogSpells} />
         </div>
       </main>
     </div>

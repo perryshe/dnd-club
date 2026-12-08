@@ -35,7 +35,8 @@ import {
   groupSpellsByLevel,
   spellLevelLabel,
   type SpellEntry,
-} from "@/lib/dnd-spells";
+} from "@/lib/dnd-spells"
+import type { CatalogItem, CatalogSpell } from "@/lib/catalog-types";
 
 type Tab = "stats" | "combat" | "spells" | "details";
 
@@ -61,6 +62,8 @@ type Props = {
   accentColor: string;
   accentBorder: string;
   heroStars?: HeroStarInfo;
+  catalogItems?: CatalogItem[];
+  catalogSpells?: CatalogSpell[];
 };
 
 function parseSheet(sheet: Record<string, any>, field: string, def: any = {}) {
@@ -69,6 +72,8 @@ function parseSheet(sheet: Record<string, any>, field: string, def: any = {}) {
 
 export default function MobileCharacterSheet(props: Props) {
   const { character, isOwner, isAdmin, accentColor, accentBorder, heroStars } = props;
+  const catalogItems = props.catalogItems ?? [];
+  const catalogSpells = props.catalogSpells ?? [];
   const canEdit = isOwner || isAdmin;
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -638,7 +643,12 @@ export default function MobileCharacterSheet(props: Props) {
 
         <Section title="Заклинания и заговоры">
           {canEdit ? (
-            <SpellEditor entries={spellEntries} onChange={setSpellEntries} inputClass={inputClass} />
+            <SpellEditor
+              entries={spellEntries}
+              onChange={setSpellEntries}
+              inputClass={inputClass}
+              spells={catalogSpells}
+            />
           ) : spellEntries.length === 0 ? (
             <p className="text-sm text-slate-500">Заклинаний нет.</p>
           ) : (
@@ -701,6 +711,7 @@ export default function MobileCharacterSheet(props: Props) {
               onGoldChange={setGold}
               items={inventory}
               onItemsChange={setInventory}
+              catalogItems={catalogItems}
             />
           ) : (
             <div className="space-y-3">

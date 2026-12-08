@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import CharacterForm from "@/components/character-form"
+import { getCatalogItems, getCatalogSpells } from "@/lib/catalog"
 
 export default async function CreateOneShotCharacterPage({ params }: { params: { slug: string } }) {
   const session = await auth()
@@ -16,6 +17,11 @@ export default async function CreateOneShotCharacterPage({ params }: { params: {
   const isAuthor = session.user.id === campaign.createdById
   if (session.user.role === "pending") redirect(`/${campaign.slug}`)
   if (campaign.status !== "approved" && !isAdmin && !isAuthor) redirect(`/${campaign.slug}`)
+
+  const [catalogItems, catalogSpells] = await Promise.all([
+    getCatalogItems(),
+    getCatalogSpells(),
+  ])
 
   return (
     <div className="min-h-screen bg-slate-900 text-white">
@@ -32,6 +38,8 @@ export default async function CreateOneShotCharacterPage({ params }: { params: {
         <div className="max-w-4xl">
           <CharacterForm
             slug={campaign.slug}
+            catalogItems={catalogItems}
+            catalogSpells={catalogSpells}
             inputClass="w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-500 outline-none"
             btnClass="bg-amber-600"
             btnHoverClass="hover:bg-amber-700"

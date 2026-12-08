@@ -4,25 +4,32 @@ import {
   emptySpellEntry,
   SPELL_LEVELS,
   SPELL_SCHOOLS,
-  spellEntryFromStandard,
-  spellLevelLabel,
-  STANDARD_SPELLS,
   type SpellEntry,
 } from "@/lib/dnd-spells"
+import type { CatalogSpell } from "@/lib/catalog-types"
+import CatalogPicker from "@/components/catalog-picker"
 
 type Props = {
   entries: SpellEntry[]
   onChange: (entries: SpellEntry[]) => void
   inputClass?: string
+  spells?: CatalogSpell[]
 }
 
 const fieldClass =
   "w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none text-sm"
 
+function makeSpellId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `spell-${Math.random().toString(36).slice(2)}`
+}
+
 export default function SpellEditor({
   entries,
   onChange,
   inputClass = fieldClass,
+  spells = [],
 }: Props) {
   function updateEntry(id: string, patch: Partial<SpellEntry>) {
     onChange(entries.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)))
@@ -32,14 +39,22 @@ export default function SpellEditor({
     onChange(entries.filter((entry) => entry.id !== id))
   }
 
-  function addStandard(name: string) {
-    const standard = STANDARD_SPELLS.find((spell) => spell.name === name)
-    if (!standard) return
+  function addCatalogSpell(spell: CatalogSpell) {
     const already = entries.some(
-      (entry) => entry.name.trim().toLowerCase() === standard.name.toLowerCase(),
+      (entry) => entry.name.trim().toLowerCase() === spell.name.trim().toLowerCase(),
     )
     if (already) return
-    onChange([...entries, spellEntryFromStandard(standard)])
+    onChange([
+      ...entries,
+      {
+        id: makeSpellId(),
+        name: spell.name,
+        level: spell.level,
+        school: spell.school,
+        description: spell.description,
+        url: spell.url,
+      },
+    ])
   }
 
   const sorted = [...entries].sort((a, b) => a.level - b.level)
@@ -47,26 +62,12 @@ export default function SpellEditor({
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <select
-          value=""
-          onChange={(e) => {
-            addStandard(e.target.value)
-            e.currentTarget.value = ""
-          }}
-          className={inputClass + " flex-1"}
-          aria-label="Добавить стандартное заклинание"
-        >
-          <option value="">Добавить стандартное заклинание…</option>
-          {SPELL_LEVELS.map((level) => (
-            <optgroup key={level} label={spellLevelLabel(level)}>
-              {STANDARD_SPELLS.filter((spell) => spell.level === level).map((spell) => (
-                <option key={spell.name} value={spell.name}>
-                  {spell.name} · {spell.school}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+        <CatalogPicker
+          kind="spell"
+          spells={spells}
+          onPick={addCatalogSpell}
+          className="flex-1"
+        />
         <button
           type="button"
           onClick={() => onChange([...entries, emptySpellEntry()])}

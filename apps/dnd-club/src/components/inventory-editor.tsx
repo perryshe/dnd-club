@@ -1,13 +1,14 @@
 "use client"
 
 import NumberField from "@/components/number-field"
+import CatalogPicker from "@/components/catalog-picker"
 import {
   formatWeight,
   inventoryWeight,
   itemWeight,
   type InventoryItem,
 } from "@/lib/inventory"
-import { STANDARD_ITEMS, STANDARD_ITEM_CATEGORIES } from "@/lib/dnd-items"
+import type { CatalogItem } from "@/lib/catalog-types"
 
 type Props = {
   gold: number
@@ -15,6 +16,7 @@ type Props = {
   items: InventoryItem[]
   onItemsChange: (items: InventoryItem[]) => void
   inputClass?: string
+  catalogItems?: CatalogItem[]
 }
 
 const fieldClass =
@@ -36,6 +38,7 @@ export default function InventoryEditor({
   items,
   onItemsChange,
   inputClass = fieldClass,
+  catalogItems = [],
 }: Props) {
   const total = inventoryWeight(items, gold)
 
@@ -47,11 +50,9 @@ export default function InventoryEditor({
     onItemsChange(items.filter((item) => item.id !== id))
   }
 
-  function addStandardItem(name: string) {
-    const standard = STANDARD_ITEMS.find((entry) => entry.name === name)
-    if (!standard) return
+  function addCatalogItem(entry: CatalogItem) {
     const existing = items.find(
-      (item) => item.name.trim().toLowerCase() === standard.name.toLowerCase(),
+      (item) => item.name.trim().toLowerCase() === entry.name.trim().toLowerCase(),
     )
     if (existing) {
       updateItem(existing.id, { qty: existing.qty + 1 })
@@ -59,7 +60,13 @@ export default function InventoryEditor({
     }
     onItemsChange([
       ...items,
-      { id: makeId(), name: standard.name, qty: 1, note: "", weight: standard.weight },
+      {
+        id: makeId(),
+        name: entry.name,
+        qty: 1,
+        note: entry.description,
+        weight: entry.weight,
+      },
     ])
   }
 
@@ -95,38 +102,29 @@ export default function InventoryEditor({
       <div>
         <div className="flex items-center justify-between mb-2">
           <span className="text-xs text-slate-400">Инвентарь</span>
+          <span className="text-[11px] text-slate-500">позиций: {items.length}</span>
+        </div>
+
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <CatalogPicker
+            kind="item"
+            items={catalogItems}
+            onPick={addCatalogItem}
+            className="flex-1"
+          />
           <button
             type="button"
             onClick={() => onItemsChange([...items, newItem()])}
-            className="text-sm font-semibold text-amber-400 hover:text-amber-300"
+            className="shrink-0 rounded-lg border border-amber-700/60 bg-amber-900/20 px-3 py-2 text-sm font-semibold text-amber-300 transition hover:border-amber-500"
           >
-            + Предмет
+            + Свой предмет
           </button>
         </div>
 
-        <select
-          value=""
-          onChange={(e) => {
-            addStandardItem(e.target.value)
-            e.currentTarget.value = ""
-          }}
-          className={inputClass + " mb-3"}
-          aria-label="Добавить стандартный предмет"
-        >
-          <option value="">Добавить стандартный предмет…</option>
-          {STANDARD_ITEM_CATEGORIES.map((category) => (
-            <optgroup key={category} label={category}>
-              {STANDARD_ITEMS.filter((item) => item.category === category).map((item) => (
-                <option key={item.name} value={item.name}>
-                  {item.name} · {formatWeight(item.weight)}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-
         {items.length === 0 && (
-          <p className="text-sm text-slate-500">Пока пусто. Добавь первый предмет.</p>
+          <p className="text-sm text-slate-500">
+            Пока пусто. Выбери вещь из каталога или добавь свою.
+          </p>
         )}
 
         <div className="space-y-2">

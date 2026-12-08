@@ -71,17 +71,42 @@ export default async function AdminPage() {
             <h1 className="text-3xl font-bold">Админ-панель</h1>
           </div>
           {session.user.role === "sadmin" && (
-            <Link
-              href="/table"
-              className="rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-4 py-2 text-sm text-cyan-200 transition hover:border-cyan-500 hover:text-cyan-100"
-            >
-              🗺 Стол мастера
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/admin/catalog"
+                className="rounded-lg border border-amber-700/60 bg-amber-950/40 px-4 py-2 text-sm text-amber-200 transition hover:border-amber-500 hover:text-amber-100"
+              >
+                📚 Каталоги D&amp;D
+              </Link>
+              <Link
+                href="/table"
+                className="rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-4 py-2 text-sm text-cyan-200 transition hover:border-cyan-500 hover:text-cyan-100"
+              >
+                🗺 Стол мастера
+              </Link>
+            </div>
           )}
         </div>
       </header>
 
       <main className="container mx-auto px-4 pb-16">
+        {session.user.role === "sadmin" && (
+          <section className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-700/40 bg-amber-950/20 p-5">
+            <div>
+              <h2 className="text-lg font-bold text-amber-200">Каталоги D&amp;D</h2>
+              <p className="text-xs text-amber-200/60">
+                Редактор вещей и заклинаний, из которых выбирают игроки в листах героев.
+              </p>
+            </div>
+            <Link
+              href="/admin/catalog"
+              className="rounded-lg border border-amber-600/60 bg-amber-600/20 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:border-amber-400"
+            >
+              Открыть редактор
+            </Link>
+          </section>
+        )}
+
         <section className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-8">
           <h2 className="text-xl font-bold mb-4">Отчёты на проверке</h2>
           {pendingReports.length === 0 ? (

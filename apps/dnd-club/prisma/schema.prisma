@@ -406,3 +406,32 @@ model TableMessage {
   @@map("table_messages")
 }
 
+// --- Каталоги D&D 5e (редактируются суперадмином) ---
+
+model CatalogItem {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  category    String   @default("Прочее")
+  weight      Float    @default(0)
+  description String   @default("")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@map("catalog_items")
+}
+
+model CatalogSpell {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  level       Int      @default(0)
+  school      String   @default("")
+  description String   @default("")
+  url         String   @default("")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([level])
+  @@map("catalog_spells")
+}
+

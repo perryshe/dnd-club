@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import CharacterForm from "@/components/character-form"
 import { ErrorBoundary } from "@/components/error-boundary"
+import { getCatalogItems, getCatalogSpells } from "@/lib/catalog"
 
 export default async function EditCharacterPage({
   params,
@@ -26,6 +27,11 @@ export default async function EditCharacterPage({
   const isAdmin = session.user.role === "admin" || session.user.role === "sadmin"
   if (!isOwner && !isAdmin) redirect(`/${character.campaign.slug}`)
 
+  const [catalogItems, catalogSpells] = await Promise.all([
+    getCatalogItems(),
+    getCatalogSpells(),
+  ])
+
   return (
     <div className="min-h-screen bg-slate-900 text-white">
       <header className="container mx-auto px-4 py-8">
@@ -46,6 +52,8 @@ export default async function EditCharacterPage({
             <CharacterForm
               slug={character.campaign.slug}
               character={safeCharacter}
+              catalogItems={catalogItems}
+              catalogSpells={catalogSpells}
               inputClass="w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-red-500 outline-none"
               btnClass="bg-red-600"
               btnHoverClass="hover:bg-red-700"

@@ -23,6 +23,7 @@ import {
 } from "@/lib/dnd-spells"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
+import { getCatalogItems, getCatalogSpells } from "@/lib/catalog"
 
 export default async function CharacterSheet({
   characterId,
@@ -50,6 +51,10 @@ export default async function CharacterSheet({
   const ua = headersList.get("user-agent") || ""
   const isMobile = /mobile|android|iphone|ipad|ipod|webos|blackberry|iemobile|opera mini/i.test(ua)
   if (isMobile) {
+    const [catalogItems, catalogSpells] = await Promise.all([
+      getCatalogItems(),
+      getCatalogSpells(),
+    ])
     return (
       <MobileCharacterSheet
         character={character}
@@ -59,6 +64,8 @@ export default async function CharacterSheet({
         accentColor={accentColor}
         accentBorder={accentBorder}
         heroStars={heroStars}
+        catalogItems={catalogItems}
+        catalogSpells={catalogSpells}
       />
     )
   }

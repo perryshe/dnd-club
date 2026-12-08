@@ -8,6 +8,7 @@ import NumberField from "@/components/number-field"
 import InventoryEditor from "@/components/inventory-editor"
 import SpellEditor from "@/components/spell-editor"
 import { normalizeInventory, type InventoryItem } from "@/lib/inventory"
+import type { CatalogItem, CatalogSpell } from "@/lib/catalog-types"
 import {
   legacySpellsToEntries,
   normalizeSpellEntries,
@@ -63,6 +64,8 @@ type Props = {
   inputClass?: string
   btnClass?: string
   btnHoverClass?: string
+  catalogItems?: CatalogItem[]
+  catalogSpells?: CatalogSpell[]
 }
 
 export default function CharacterForm({
@@ -71,6 +74,8 @@ export default function CharacterForm({
   inputClass = "w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none",
   btnClass = "bg-amber-600",
   btnHoverClass = "hover:bg-amber-700",
+  catalogItems = [],
+  catalogSpells = [],
 }: Props) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
@@ -452,7 +457,12 @@ export default function CharacterForm({
             <span className="text-sm text-slate-400">Заклинания и заговоры</span>
             <span className="text-xs text-slate-500">Всего: {spellEntries.length}</span>
           </div>
-          <SpellEditor entries={spellEntries} onChange={setSpellEntries} inputClass={inputClass} />
+          <SpellEditor
+            entries={spellEntries}
+            onChange={setSpellEntries}
+            inputClass={inputClass}
+            spells={catalogSpells}
+          />
         </div>
       </div>
 
@@ -463,6 +473,7 @@ export default function CharacterForm({
           onGoldChange={setGold}
           items={inventory}
           onItemsChange={setInventory}
+          catalogItems={catalogItems}
         />
       </div>
 
