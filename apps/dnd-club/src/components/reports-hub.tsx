@@ -118,6 +118,7 @@ export default async function ReportsHub({
         date: item.date.toISOString(),
       }))}
       isAdmin={isAdmin}
+      isSAdmin={user?.role === "sadmin"}
       total={reports.length}
       pending={reports.filter((report) => report.status === "pending").length}
       accent={accent}

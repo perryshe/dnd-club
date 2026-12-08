@@ -55,7 +55,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
       orderBy: { date: "desc" },
       include: {
         images: { orderBy: { createdAt: "asc" } },
-        attendance: { include: { character: { select: { id: true, name: true } } } },
+        attendance: { include: { character: { select: { id: true, name: true, avatarUrl: true } } } },
       },
     }),
     prisma.gallery.findMany({

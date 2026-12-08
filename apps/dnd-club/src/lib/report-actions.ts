@@ -151,15 +151,31 @@ export async function rejectSessionReport(reportId: string) {
 }
 
 export async function deleteSessionReport(reportId: string) {
-  await requireAdmin()
+  const session = await requireAdmin()
   const report = await prisma.sessionReport.findUnique({
     where: { id: reportId },
-    include: { campaign: true },
+    include: { campaign: true, xpEvent: true },
   })
   if (!report) throw new Error("Отчёт не найден")
-  if (report.status === "approved") throw new Error("Одобренный отчёт нельзя удалить")
 
-  await prisma.sessionReport.delete({ where: { id: report.id } })
+  const isSAdmin = session.user.role === "sadmin"
+  if (report.status === "approved" && !isSAdmin) {
+    throw new Error("Одобренный отчёт может удалить только суперадмин")
+  }
+
+  await prisma.$transaction(async (tx) => {
+    // Если отчёт был одобрен и за него начислялся опыт — откатываем.
+    if (report.status === "approved" && report.xpAwarded > 0) {
+      await tx.character.update({
+        where: { id: report.characterId },
+        data: { experiencePoints: { decrement: report.xpAwarded } },
+      })
+      await tx.xpEvent.deleteMany({ where: { reportId: report.id } })
+    }
+    await tx.sessionReport.delete({ where: { id: report.id } })
+  })
+
   revalidatePath(`/${report.campaign.slug}`)
+  revalidatePath(`/${report.campaign.slug}/characters/${report.characterId}`)
   revalidatePath("/admin")
 }

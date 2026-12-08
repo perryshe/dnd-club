@@ -39,7 +39,7 @@ export default async function ShardsPage() {
       orderBy: { date: "desc" },
       include: {
         images: { orderBy: { createdAt: "asc" } },
-        attendance: { include: { character: { select: { id: true, name: true } } } },
+        attendance: { include: { character: { select: { id: true, name: true, avatarUrl: true } } } },
       },
     }),
     prisma.gallery.findMany({

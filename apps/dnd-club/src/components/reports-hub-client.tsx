@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import {
   approveSessionReport,
   createSessionReport,
+  deleteSessionReport,
   rejectSessionReport,
 } from "@/lib/report-actions"
 import type { HubCampaign, HubReport } from "./reports-hub-types"
@@ -34,6 +35,7 @@ export default function ReportsHubClient({
   characters,
   sessions,
   isAdmin,
+  isSAdmin = false,
   total,
   pending,
   accent = "amber",
@@ -44,6 +46,7 @@ export default function ReportsHubClient({
   characters: { id: string; name: string }[]
   sessions: { id: string; title: string; date: string }[]
   isAdmin: boolean
+  isSAdmin?: boolean
   total: number
   pending: number
   accent?: "amber" | "cyan"
@@ -326,6 +329,25 @@ export default function ReportsHubClient({
                     </button>
                   </form>
                 </div>
+              )}
+
+              {isSAdmin && (
+                <form
+                  action={deleteSessionReport.bind(null, selected.report.id)}
+                  className="mt-3"
+                  onSubmit={(event) => {
+                    if (!window.confirm("Удалить отчёт навсегда? Начисленный опыт будет откачен.")) {
+                      event.preventDefault()
+                    }
+                  }}
+                >
+                  <button
+                    type="submit"
+                    className="rounded-lg border border-red-900/70 px-3 py-1.5 text-xs text-red-400 transition hover:border-red-500 hover:text-red-200"
+                  >
+                    Удалить отчёт
+                  </button>
+                </form>
               )}
             </div>
             <div className="h-3 bg-gradient-to-r from-transparent via-amber-500/70 to-transparent" />

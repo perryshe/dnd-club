@@ -108,7 +108,7 @@ export function StatusTimeline({
     status: string
     questUrl: string
     images: { id: string; url: string }[]
-    attendance: { characterId: string; character: { id: string; name: string } }[]
+    attendance: { characterId: string; character: { id: string; name: string; avatarUrl: string } }[]
   }[]
   characters: { id: string; name: string }[]
   isAdmin: boolean
@@ -197,12 +197,35 @@ export function StatusTimeline({
                         )}
                       </h3>
                       {s.attendance.length > 0 && (
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          Были:{" "}
-                          <span className="text-slate-400">
-                            {s.attendance.map((entry) => entry.character.name).join(", ")}
-                          </span>
-                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] text-slate-500">Были:</span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {s.attendance.map((entry) => (
+                              <span
+                                key={entry.characterId}
+                                title={entry.character.name}
+                                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ${
+                                  color === "purple" ? "ring-purple-500/50" : "ring-amber-500/50"
+                                }`}
+                              >
+                                {entry.character.avatarUrl ? (
+                                  <img
+                                    src={entry.character.avatarUrl}
+                                    alt={entry.character.name}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <span
+                                    className="flex h-full w-full items-center justify-center text-[10px] font-bold"
+                                    style={{ backgroundColor: `rgba(${accentRgb},0.15)`, color: accent }}
+                                  >
+                                    {entry.character.name.charAt(0)}
+                                  </span>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
                       )}
                     </div>
                   </div>
