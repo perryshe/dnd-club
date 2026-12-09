@@ -18,16 +18,47 @@ public class UserAuthenticator : Attribute, IAuthorizationFilter
         }
 
         var authHeader = context.HttpContext.Request.Headers.Authorization.FirstOrDefault();
-        if (string.IsNullOrEmpty(authHeader) || !authHeader.StartsWith("Basic "))
+        if (string.IsNullOrEmpty(authHeader))
         {
             context.Result = new UnauthorizedResult();
             return;
         }
 
-        string base64Credentials;
+        var userService = context.HttpContext.RequestServices.GetRequiredService<IUserService>();
+
+        // SSO-токен из d21-club: HMAC-SHA256, выпускается только для авторизованных сессий.
+        if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            var tokenService = context.HttpContext.RequestServices.GetRequiredService<T21TokenService>();
+            var token = authHeader["Bearer ".Length..].Trim();
+
+            if (!tokenService.TryValidate(token, out var payload))
+            {
+                context.Result = new UnauthorizedResult();
+                return;
+            }
+
+            var ssoUser = userService.LoginWithSso(payload.Login);
+            if (ssoUser == null)
+            {
+                context.Result = new UnauthorizedResult();
+                return;
+            }
+
+            context.HttpContext.Items["UserId"] = ssoUser.Id;
+            context.HttpContext.Items["UserLogin"] = ssoUser.Login;
+            return;
+        }
+
+        if (!authHeader.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Result = new UnauthorizedResult();
+            return;
+        }
+
         try
         {
-            base64Credentials = authHeader["Basic ".Length..].Trim();
+            var base64Credentials = authHeader["Basic ".Length..].Trim();
             var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(base64Credentials));
             var parts = decoded.Split(':', 2);
             if (parts.Length != 2)
@@ -36,7 +67,6 @@ public class UserAuthenticator : Attribute, IAuthorizationFilter
                 return;
             }
 
-            var userService = context.HttpContext.RequestServices.GetRequiredService<IUserService>();
             var userId = userService.Authorize(parts[0], parts[1]);
             if (userId == null)
             {

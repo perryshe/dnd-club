@@ -1,4 +1,4 @@
-using Npgsql;
+using Microsoft.EntityFrameworkCore;
 using tic_tac.datasource;
 using tic_tac.datasource.model;
 using tic_tac.domain.model;
@@ -8,12 +8,10 @@ namespace tic_tac.domain.service;
 public class UserService : IUserService
 {
     private readonly AppDbContext _dbContext;
-    private readonly string _clubConnectionString;
 
-    public UserService(AppDbContext dbContext, IConfiguration configuration)
+    public UserService(AppDbContext dbContext)
     {
         _dbContext = dbContext;
-        _clubConnectionString = configuration.GetConnectionString("ClubConnection") ?? "";
     }
 
     public bool Register(string login, string password)
@@ -43,8 +41,10 @@ public class UserService : IUserService
         if (userModel == null)
             return null;
 
+        // Пользователи, созданные через SSO, не имеют пароля.
+        // Пустой хеш никогда не должен пускать по Basic-Auth.
         if (string.IsNullOrEmpty(userModel.PasswordHash))
-            return userModel.Id;
+            return null;
 
         if (!BCrypt.Net.BCrypt.Verify(password, userModel.PasswordHash))
             return null;
@@ -61,54 +61,46 @@ public class UserService : IUserService
         return new User(userModel.Id, userModel.Login);
     }
 
-    public User? FindOrCreate(string login)
+    /// <summary>
+    /// Вход по подписанному токену dnd-club. Пароль существующего
+    /// пользователя не меняется: SSO только связывает аккаунты по нику.
+    /// </summary>
+    public User? LoginWithSso(string login)
     {
-        // If login looks like an email, try to resolve to school nickname
-        var resolvedLogin = login;
-        if (login.Contains('@') && !string.IsNullOrEmpty(_clubConnectionString))
-        {
-            var schoolNick = GetSchoolNick(login);
-            if (!string.IsNullOrEmpty(schoolNick))
-                resolvedLogin = schoolNick;
-        }
+        if (string.IsNullOrWhiteSpace(login))
+            return null;
 
-        var existing = _dbContext.Users.FirstOrDefault(u => u.Login == resolvedLogin);
+        login = login.Trim();
+        if (login.Length > 64)
+            return null;
+
+        var existing = _dbContext.Users.FirstOrDefault(u => u.Login == login);
         if (existing != null)
-        {
-            if (!string.IsNullOrEmpty(existing.PasswordHash))
-            {
-                existing.PasswordHash = "";
-                _dbContext.SaveChanges();
-            }
             return new User(existing.Id, existing.Login);
-        }
 
         var user = new UserModel
         {
             Id = Guid.NewGuid(),
-            Login = resolvedLogin,
+            Login = login,
             PasswordHash = "",
             CreatedAt = DateTime.UtcNow
         };
-        _dbContext.Users.Add(user);
-        _dbContext.SaveChanges();
-        return new User(user.Id, user.Login);
-    }
 
-    private string? GetSchoolNick(string email)
-    {
+        _dbContext.Users.Add(user);
         try
         {
-            using var conn = new NpgsqlConnection(_clubConnectionString);
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT school_nick FROM users WHERE email = @email";
-            cmd.Parameters.AddWithValue("@email", NpgsqlTypes.NpgsqlDbType.Text, email);
-            return cmd.ExecuteScalar() as string;
+            _dbContext.SaveChanges();
         }
-        catch
+        catch (DbUpdateException)
         {
-            return null;
+            // Параллельный первый вход мог успеть создать того же пользователя.
+            _dbContext.Entry(user).State = EntityState.Detached;
+            var raced = _dbContext.Users.FirstOrDefault(u => u.Login == login);
+            if (raced == null)
+                throw;
+            return new User(raced.Id, raced.Login);
         }
+
+        return new User(user.Id, user.Login);
     }
 }

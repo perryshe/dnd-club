@@ -5,7 +5,7 @@ import Link from "next/link"
 import { ArrowLeft, Shield } from "lucide-react"
 import { ApproveButton } from "./approve-button"
 import { DeleteButton } from "./delete-button"
-import { setUserRole, resetUserPassword } from "./actions"
+import { setUserRole, resetUserPassword, rejectUser } from "./actions"
 import { approveOneShot, rejectOneShot, deleteOneShot } from "@/lib/oneshot-actions"
 import { approveSessionReport, rejectSessionReport } from "@/lib/report-actions"
 
@@ -353,15 +353,7 @@ export default async function AdminPage() {
                                 Сделать админом
                               </button>
                             </form>
-                            <form
-                              action={async () => {
-                                "use server"
-                                await prisma.user.update({
-                                  where: { id: user.id },
-                                  data: { role: "pending" },
-                                })
-                              }}
-                            >
+                            <form action={rejectUser.bind(null, user.id)}>
                               <button className="text-xs px-2 py-1 bg-slate-600 hover:bg-slate-500 rounded transition">
                                 Заблокировать
                               </button>

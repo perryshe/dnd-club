@@ -309,14 +309,36 @@
         const AUTH_URL = base + '/api/auth';
         const STATS_URL = base + '/api/stats';
 
-        const TOKEN_KEY = 'tictac_token';
-        const LOGIN_KEY = 'tictac_login';
+        const AUTH_KEY = 'tictac_auth';
+        // Старые ключи хранили Basic-креденшелы в открытом виде — удаляем их.
+        const LEGACY_TOKEN_KEY = 'tictac_token';
+        const LEGACY_LOGIN_KEY = 'tictac_login';
+
+        function loadAuth() {
+            try {
+                const raw = sessionStorage.getItem(AUTH_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (!parsed || !parsed.token || !parsed.scheme || !parsed.login) return null;
+                return parsed;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function saveAuth(next) {
+            auth = next;
+            if (next) sessionStorage.setItem(AUTH_KEY, JSON.stringify(next));
+            else sessionStorage.removeItem(AUTH_KEY);
+        }
 
         let gameId = null;
         let currentBoard = null;
         let isProcessing = false;
-        let token = localStorage.getItem(TOKEN_KEY);
-        let currentLogin = localStorage.getItem(LOGIN_KEY);
+        let auth = loadAuth();
+
+        localStorage.removeItem(LEGACY_TOKEN_KEY);
+        localStorage.removeItem(LEGACY_LOGIN_KEY);
 
         const statusEl = document.getElementById('status');
         const newGameBtn = document.getElementById('newGameBtn');
@@ -334,10 +356,10 @@
         }
 
         function updateAuthUI() {
-            if (token && currentLogin) {
+            if (auth) {
                 authForm.style.display = 'none';
                 userInfo.style.display = 'block';
-                displayName.textContent = currentLogin;
+                displayName.textContent = auth.login;
                 newGameBtn.disabled = false;
                 statusEl.textContent = 'Click "New Game" or a cell to start!';
             } else {
@@ -348,15 +370,48 @@
             }
         }
 
-        async function apiFetch(url, options = {}) {
-            const headers = options.headers || {};
-            if (token) {
-                headers['Authorization'] = 'Basic ' + token;
+        async function fetchSsoToken() {
+            try {
+                const response = await fetch('/api/t21/token', {
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                });
+                if (!response.ok) return null;
+                const data = await response.json();
+                return data && data.token ? data.token : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function refreshAuth() {
+            // SSO-токен живёт час: при 401 берём новый у d21-club.
+            if (!auth || auth.scheme !== 'Bearer') return false;
+            const nextToken = await fetchSsoToken();
+            if (!nextToken) return false;
+            saveAuth({ scheme: 'Bearer', token: nextToken, login: auth.login });
+            return true;
+        }
+
+        async function apiFetch(url, options = {}, retry = true) {
+            const headers = Object.assign({}, options.headers || {});
+            if (auth) {
+                headers['Authorization'] = auth.scheme + ' ' + auth.token;
             }
             if (options.body && !(options.body instanceof FormData)) {
                 headers['Content-Type'] = 'application/json';
             }
-            return fetch(url, { ...options, headers });
+
+            const response = await fetch(url, Object.assign({}, options, { headers }));
+
+            if (response.status === 401 && retry) {
+                if (await refreshAuth()) {
+                    return apiFetch(url, options, false);
+                }
+                logout();
+            }
+
+            return response;
         }
 
         async function handleAuth(mode) {
@@ -396,10 +451,7 @@
                 }
 
                 const user = await response.json();
-                token = authHeader;
-                currentLogin = user.login;
-                localStorage.setItem(TOKEN_KEY, token);
-                localStorage.setItem(LOGIN_KEY, currentLogin);
+                saveAuth({ scheme: 'Basic', token: authHeader, login: user.login });
                 loginInput.value = '';
                 passwordInput.value = '';
                 updateAuthUI();
@@ -412,10 +464,7 @@
         }
 
         function logout() {
-            token = null;
-            currentLogin = null;
-            localStorage.removeItem(TOKEN_KEY);
-            localStorage.removeItem(LOGIN_KEY);
+            saveAuth(null);
             gameId = null;
             currentBoard = null;
             isProcessing = false;
@@ -453,7 +502,7 @@
         }
 
         async function newGame() {
-            if (isProcessing || !token) return;
+            if (isProcessing || !auth) return;
 
             isProcessing = true;
             newGameBtn.disabled = true;
@@ -499,7 +548,7 @@
         }
 
         async function makeMove(index) {
-            if (isProcessing || !gameId || !token) return;
+            if (isProcessing || !gameId || !auth) return;
 
             const { row, col } = indexToCoords(index);
             if (currentBoard[row][col] !== 0) return;
@@ -576,7 +625,7 @@
                 }
 
                 tbody.innerHTML = data.map((entry, i) => {
-                    const highlight = currentLogin && entry.login === currentLogin ? ' class="highlight"' : '';
+                    const highlight = auth && auth.login === entry.login ? ' class="highlight"' : '';
                     return `<tr${highlight}>
                         <td class="rank">${i + 1}</td>
                         <td class="login">${escapeHtml(entry.login)}</td>
@@ -604,28 +653,26 @@
 
         updateAuthUI();
         (async () => {
-            try {
-                const res = await fetch('/api/auth/session');
-                if (!res.ok) return;
-                const session = await res.json();
-                if (!session?.user?.name) return;
-                const linkRes = await fetch(`${AUTH_URL}/auto-login`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ login: session.user.name })
-                });
-                if (!linkRes.ok) return;
-                const user = await linkRes.json();
-                token = btoa(user.login + ':');
-                currentLogin = user.login;
-                localStorage.setItem(TOKEN_KEY, token);
-                localStorage.setItem(LOGIN_KEY, currentLogin);
-                updateAuthUI();
-                newGame();
-            } catch (e) {
-                // Not logged into main site — fall through to login form
+            // В iframe d21-club сессия уже есть: обмениваем её на вход в t21.
+            // Если SSO недоступен, остаётся форма входа по паролю.
+            const ssoToken = await fetchSsoToken();
+            if (ssoToken) {
+                try {
+                    const res = await fetch(`${AUTH_URL}/sso`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ token: ssoToken })
+                    });
+                    if (res.ok) {
+                        const user = await res.json();
+                        saveAuth({ scheme: 'Bearer', token: ssoToken, login: user.login });
+                    }
+                } catch (e) {
+                    // Нет SSO — покажем форму входа по паролю.
+                }
             }
-            if (token) { newGame(); }
+            updateAuthUI();
+            if (auth) { newGame(); }
             loadLeaderboard();
         })();
     </script>

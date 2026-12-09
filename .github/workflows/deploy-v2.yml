@@ -168,18 +168,35 @@ jobs:
       # `db push` is idempotent. Run it on every deploy: an earlier failed run
       # may have rebuilt the app but not applied the schema (that is exactly how
       # a new Prisma field can leave the live site returning 500).
-      - name: Sync Prisma schema
+      - name: Sync database schema and roles
         run: |
           cd /home/club/Club
+          docker compose -f docker-compose.prod.yml up -d db
+          ready=false
           for i in $(seq 1 30); do
-            docker compose -f docker-compose.prod.yml exec -T db \
-              sh -c "PGPASSWORD=dndclub_pass pg_isready -U dndclub -d dndclub" && break
+            if docker compose -f docker-compose.prod.yml exec -T db \
+              pg_isready -U dndclub -d dndclub; then ready=true; break; fi
             sleep 2
           done
+          [ "$ready" = "true" ] || { echo "db is not ready"; exit 1; }
+
+          # Роли dnd_app/t21_app и default privileges должны существовать до
+          # создания новых таблиц, иначе приложение получит permission denied.
+          docker compose -f docker-compose.prod.yml run --rm db-init
+
+          # DDL выполняет суперпользователь dndclub: у dnd_app нет прав на CREATE.
+          DB_SUPERPASS="$(docker compose -f docker-compose.prod.yml exec -T db \
+            printenv POSTGRES_PASSWORD | tr -d '\r\n')"
+          if [ -z "$DB_SUPERPASS" ]; then
+            echo "Cannot read POSTGRES_PASSWORD from db container"
+            exit 1
+          fi
           # game_session_id появился как nullable-колонка, поэтому старые отчёты
           # получают NULL и не могут конфликтовать в новом уникальном индексе.
-          docker compose -f docker-compose.prod.yml exec -T dnd-club \
-            npx prisma db push --skip-generate --accept-data-loss
+          docker compose -f docker-compose.prod.yml run --rm --no-deps \
+            --entrypoint sh \
+            -e DATABASE_URL="postgresql://dndclub:${DB_SUPERPASS}@db:5432/dndclub" \
+            dnd-club -c "npx prisma db push --skip-generate --accept-data-loss"
 
       - name: Seed first one-shot
         if: steps.changes.outputs.dnd == 'true'

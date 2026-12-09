@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 import { hash } from "bcryptjs"
 import { prisma } from "@/lib/prisma"
-import { checkRateLimit } from "@/lib/rate-limit"
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit"
 
 export async function POST(req: Request) {
-  const ip = req.headers.get("x-forwarded-for") ?? "unknown"
-  if (!checkRateLimit(ip)) {
+  const ip = getClientIp(req.headers)
+  if (!checkRateLimit(`register:${ip}`)) {
     return NextResponse.json(
       { error: "Слишком много попыток. Попробуйте позже." },
       { status: 429 },

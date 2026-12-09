@@ -5,16 +5,37 @@ services:
     restart: always
     environment:
       POSTGRES_USER: dndclub
-      POSTGRES_PASSWORD: dndclub_pass
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dndclub_pass}
       POSTGRES_DB: dndclub
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dndclub"]
+      # Проверяем TCP: во время initdb временный сервер слушает только сокет,
+      # и healthcheck не должен пропускать db-init раньше времени.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U dndclub"]
       interval: 5s
       timeout: 5s
       retries: 5
+
+  # Одноразовый сервис: создаёт роли dnd_app/t21_app и базу tic_tac.
+  # Запускается при каждом up, поэтому чинит и старые volume после initdb.
+  db-init:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      POSTGRES_USER: dndclub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dndclub_pass}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-dndclub_pass}
+      PGHOST: db
+      PGPORT: "5432"
+      DND_APP_PASSWORD: ${DND_APP_PASSWORD:-dndclub_pass}
+      T21_APP_PASSWORD: ${T21_APP_PASSWORD:-dndclub_pass}
+    volumes:
+      - ./postgres/init-roles.sh:/init-roles.sh:ro
+    entrypoint: ["bash", "/init-roles.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
 
   dnd-club:
     build:
@@ -27,8 +48,9 @@ services:
     environment:
       - NODE_ENV=production
       - NEXT_TELEMETRY_DISABLED=1
-      - DATABASE_URL=postgresql://dndclub:dndclub_pass@dnd-club-db:5432/dndclub
-      - NEXTAUTH_SECRET=change-me-to-a-random-secret
+      - DATABASE_URL=postgresql://dnd_app:${DND_APP_PASSWORD:-dndclub_pass}@dnd-club-db:5432/dndclub
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-change-me-to-a-random-secret}
+      - T21_AUTH_SECRET=${T21_AUTH_SECRET:-}
       - NEXTAUTH_URL=https://d21-club.ru
       - NEXT_PUBLIC_DND_CLUB_URL=https://d21-club.ru
       - NEXT_PUBLIC_T21_GAME_URL=https://d21-club.ru/t21
@@ -37,8 +59,8 @@ services:
       - ADMIN_PASSWORD=admin123
       - APP_VERSION=${APP_VERSION:-1.2.0}
     depends_on:
-      db:
-        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
     volumes:
       - ./uploads:/app/public/uploads
 
@@ -51,13 +73,14 @@ services:
     ports:
       - "3003:8080"
     environment:
-      - ConnectionStrings__AdminConnection=Host=dnd-club-db;Port=5432;Database=postgres;Username=dndclub;Password=dndclub_pass
-      - ConnectionStrings__DefaultConnection=Host=dnd-club-db;Port=5432;Database=tic_tac;Username=dndclub;Password=dndclub_pass
-      - ConnectionStrings__ClubConnection=Host=dnd-club-db;Port=5432;Database=dndclub;Username=dndclub;Password=dndclub_pass
+      - ConnectionStrings__DefaultConnection=Host=dnd-club-db;Port=5432;Database=tic_tac;Username=t21_app;Password=${T21_APP_PASSWORD:-dndclub_pass}
+      - T21_AUTH_SECRET=${T21_AUTH_SECRET:-}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-change-me-to-a-random-secret}
+      - CORS_ALLOWED_ORIGINS=https://d21-club.ru,https://www.d21-club.ru
       - ASPNETCORE_ENVIRONMENT=Production
     depends_on:
-      db:
-        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
 
   exam-cs:
     build:

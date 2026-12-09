@@ -26,9 +26,10 @@ public static class Configuration
         // services.AddSingleton<IGameRepository, GameRepository>();
 
         // Domain layer
-        // Service — singleton (сервис stateless)
+        // GameService stateless, а UserService работает с scoped DbContext.
         services.AddSingleton<IGameService, GameService>();
-        services.AddSingleton<IUserService, UserService>();
+        services.AddScoped<IUserService, UserService>();
+        services.AddSingleton<T21TokenService>();
 
         // Web layer
         // Web Mapper — transient

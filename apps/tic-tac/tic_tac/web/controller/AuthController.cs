@@ -11,10 +11,12 @@ namespace tic_tac.web.controller;
 public class AuthController : ControllerBase
 {
     private readonly IUserService _userService;
+    private readonly T21TokenService _tokenService;
 
-    public AuthController(IUserService userService)
+    public AuthController(IUserService userService, T21TokenService tokenService)
     {
         _userService = userService;
+        _tokenService = tokenService;
     }
 
     [AllowAnonymous]
@@ -65,14 +67,36 @@ public class AuthController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Вход по HMAC-токену, выпущенному dnd-club после проверки сессии.
+    /// Это заменяет небезопасный auto-login по одному логину.
+    /// </summary>
     [AllowAnonymous]
-    [HttpPost("auto-login")]
-    public ActionResult AutoLogin([FromBody] AutoLoginRequest request)
+    [HttpPost("sso")]
+    public ActionResult Sso([FromBody] SsoRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.Login))
-            return BadRequest(new { error = "Login is required" });
+        var token = request?.Token;
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            var authHeader = Request.Headers.Authorization.FirstOrDefault();
+            if (!string.IsNullOrEmpty(authHeader) &&
+                authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                token = authHeader["Bearer ".Length..].Trim();
+            }
+        }
 
-        var user = _userService.FindOrCreate(request.Login);
+        if (string.IsNullOrWhiteSpace(token))
+            return BadRequest(new { error = "Token is required" });
+
+        if (!_tokenService.IsConfigured)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { error = "SSO is not configured" });
+
+        if (!_tokenService.TryValidate(token, out var payload))
+            return Unauthorized(new { error = "Invalid or expired token" });
+
+        var user = _userService.LoginWithSso(payload.Login);
         if (user == null)
             return BadRequest(new { error = "Failed to create user" });
 
