@@ -46,7 +46,23 @@ GRANT CONNECT ON DATABASE dndclub TO dnd_app;
 GRANT USAGE ON SCHEMA public TO dnd_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO dnd_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO dnd_app;
-GRANT USAGE ON ALL TYPES IN SCHEMA public TO dnd_app;
+
+-- Enum-типы Prisma (например Role) принадлежат dndclub. Для работы с
+-- колонками таких типов dnd_app нужен USAGE. Синтаксиса ALL TYPES IN SCHEMA
+-- в GRANT нет, поэтому выдаём права точечно. Операция только добавляет права.
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT t.typname
+    FROM pg_type t
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'public' AND t.typtype = 'e'
+  LOOP
+    EXECUTE format('GRANT USAGE ON TYPE public.%I TO dnd_app', r.typname);
+  END LOOP;
+END
+$$;
 
 -- prisma db push выполняется суперпользователем dndclub; новые таблицы
 -- автоматически получают права для dnd_app.
@@ -81,7 +97,6 @@ $$;
 
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO t21_app;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO t21_app;
-GRANT USAGE ON ALL TYPES IN SCHEMA public TO t21_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO t21_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO t21_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE ON TYPES TO t21_app;
