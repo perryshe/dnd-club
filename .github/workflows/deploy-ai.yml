@@ -1,0 +1,59 @@
+# Отдельный деплой статического сайта ИИ: собирается и перезапускается только
+# контейнер ai-cs. База, maintenance и остальные сервисы не затрагиваются.
+# Пуши только в apps/ai-cs/** больше не запускают общий deploy-v2.
+
+name: Deploy AI site (content)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - "apps/ai-cs/**"
+      - "docker-compose.prod.yml"
+      - ".github/workflows/deploy-ai.yml"
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-ai:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: [self-hosted, linux, x64, d21]
+    timeout-minutes: 10
+
+    steps:
+      - name: Sync repository
+        run: |
+          cd /home/club/Club
+          git fetch --prune origin
+          git checkout -B develop origin/develop
+          git reset --hard origin/develop
+          echo "HEAD: $(git log --oneline -1)"
+
+      - name: Build ai-cs only
+        run: |
+          cd /home/club/Club
+          docker compose -f docker-compose.prod.yml build ai-cs
+
+      - name: Recreate ai-cs only
+        run: |
+          cd /home/club/Club
+          docker compose -f docker-compose.prod.yml up -d --no-deps --no-build ai-cs
+
+      - name: Health check
+        run: |
+          ok=false
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3005/; then ok=true; break; fi
+            sleep 2
+          done
+          [ "$ok" = "true" ] || { echo "ai-cs health check failed"; exit 1; }
+          curl -fsS -o /dev/null http://127.0.0.1:3005/guide.html
+          echo "health: ok"
+
+      # Удаляем только dangling-образы: рабочие образы других сервисов не трогаем.
+      - name: Prune dangling images
+        if: always()
+        run: docker image prune -f || true

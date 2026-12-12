@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       force_all:
-        description: "Пересобрать оба контейнера"
+        description: "Пересобрать все сервисы (dnd-club, t21-game, exam-cs)"
         type: boolean
         default: false
   push:
@@ -16,6 +16,8 @@ on:
     paths-ignore:
       - "**.md"
       - "docs/**"
+      # Контент ИИ деплоится отдельным workflow (deploy-ai.yml).
+      - "apps/ai-cs/**"
 
 concurrency:
   group: deploy-production
@@ -86,11 +88,10 @@ jobs:
             CHANGED="ALL"
           fi
 
-          dnd=false; t21=false; exam=false; ai=false; infra=false; prisma=false
+          dnd=false; t21=false; exam=false; infra=false; prisma=false
           if [ "$CHANGED" = "ALL" ] || grep -qE '^(apps/dnd-club/|packages/|\.dockerignore$)' <<< "$CHANGED"; then dnd=true; fi
           if [ "$CHANGED" = "ALL" ] || grep -qE '^(apps/tic-tac/|\.dockerignore$)' <<< "$CHANGED"; then t21=true; fi
           if [ "$CHANGED" = "ALL" ] || grep -qE '^(apps/exam-cs/|\.dockerignore$)' <<< "$CHANGED"; then exam=true; fi
-          if [ "$CHANGED" = "ALL" ] || grep -qE '^(apps/ai-cs/|\.dockerignore$)' <<< "$CHANGED"; then ai=true; fi
           if [ "$CHANGED" = "ALL" ] || grep -qE '^(docker-compose\.prod\.yml|dnd-club-nginx\.conf|maintenance\.(html|sh)|postgres/|\.github/workflows/)' <<< "$CHANGED"; then infra=true; fi
           if [ "$CHANGED" = "ALL" ] || grep -qE '^apps/dnd-club/prisma/' <<< "$CHANGED"; then prisma=true; fi
 
@@ -100,12 +101,10 @@ jobs:
           if ! grep -qx 'dnd-club' <<< "$RUNNING"; then dnd=true; fi
           if ! grep -qx 't21-game' <<< "$RUNNING"; then t21=true; fi
           if ! grep -qx 'exam-cs' <<< "$RUNNING"; then exam=true; fi
-          if ! grep -qx 'ai-cs' <<< "$RUNNING"; then ai=true; fi
 
           echo "dnd=$dnd" >> "$GITHUB_OUTPUT"
           echo "t21=$t21" >> "$GITHUB_OUTPUT"
           echo "exam=$exam" >> "$GITHUB_OUTPUT"
-          echo "ai=$ai" >> "$GITHUB_OUTPUT"
           echo "infra=$infra" >> "$GITHUB_OUTPUT"
           echo "prisma=$prisma" >> "$GITHUB_OUTPUT"
 
@@ -117,7 +116,6 @@ jobs:
             echo "| dnd-club | $dnd |"
             echo "| t21-game | $t21 |"
             echo "| exam-cs | $exam |"
-            echo "| ai-cs | $ai |"
             echo "| prisma db push | $prisma |"
             echo "| nginx / maintenance | $infra |"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -137,13 +135,12 @@ jobs:
           ./maintenance.sh status
 
       - name: Stop changed containers only
-        if: steps.changes.outputs.dnd == 'true' || steps.changes.outputs.t21 == 'true' || steps.changes.outputs.exam == 'true' || steps.changes.outputs.ai == 'true'
+        if: steps.changes.outputs.dnd == 'true' || steps.changes.outputs.t21 == 'true' || steps.changes.outputs.exam == 'true'
         run: |
           cd /home/club/Club
           if [ "${{ steps.changes.outputs.dnd }}" = "true" ]; then docker rm -f dnd-club || true; fi
           if [ "${{ steps.changes.outputs.t21 }}" = "true" ]; then docker rm -f t21-game || true; fi
           if [ "${{ steps.changes.outputs.exam }}" = "true" ]; then docker rm -f exam-cs || true; fi
-          if [ "${{ steps.changes.outputs.ai }}" = "true" ]; then docker rm -f ai-cs || true; fi
           docker compose -f docker-compose.prod.yml ps
 
       - name: Build dnd-club
@@ -164,14 +161,8 @@ jobs:
           cd /home/club/Club
           docker compose -f docker-compose.prod.yml build exam-cs
 
-      - name: Build ai-cs
-        if: steps.changes.outputs.ai == 'true'
-        run: |
-          cd /home/club/Club
-          docker compose -f docker-compose.prod.yml build ai-cs
-
       - name: Start services
-        if: steps.changes.outputs.dnd == 'true' || steps.changes.outputs.t21 == 'true' || steps.changes.outputs.exam == 'true' || steps.changes.outputs.ai == 'true' || steps.changes.outputs.infra == 'true'
+        if: steps.changes.outputs.dnd == 'true' || steps.changes.outputs.t21 == 'true' || steps.changes.outputs.exam == 'true' || steps.changes.outputs.infra == 'true'
         run: |
           cd /home/club/Club
           docker compose -f docker-compose.prod.yml up -d --remove-orphans
@@ -241,14 +232,6 @@ jobs:
               sleep 2
             done
             [ "$ok" = "true" ] || { echo "exam-cs health check failed"; exit 1; }
-          fi
-          if [ "${{ steps.changes.outputs.ai }}" = "true" ] || [ "${{ steps.changes.outputs.infra }}" = "true" ]; then
-            ok=false
-            for i in $(seq 1 30); do
-              if curl -fsS -o /dev/null http://127.0.0.1:3005/; then ok=true; break; fi
-              sleep 2
-            done
-            [ "$ok" = "true" ] || { echo "ai-cs health check failed"; exit 1; }
           fi
           echo "health: ok"
 
