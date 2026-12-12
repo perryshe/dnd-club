@@ -86,7 +86,7 @@ export default async function RootLayout({
             session={session}
             t21Url={process.env.NEXT_PUBLIC_T21_GAME_URL}
             examUrl={canSeeExam ? process.env.NEXT_PUBLIC_EXAM_CS_URL ?? "/exam/" : undefined}
-            aiUrl={process.env.NEXT_PUBLIC_AI_CS_URL ?? "/ai/"}
+            aiUrl={canSeeExam ? process.env.NEXT_PUBLIC_AI_CS_URL ?? "/ai/" : undefined}
             actions={navActions}
           />
           <main className="flex-1">{children}</main>
