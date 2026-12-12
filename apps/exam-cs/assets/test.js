@@ -9,9 +9,18 @@
   const QUESTIONS = window.QUESTIONS || [];
   const THEORY = window.THEORY || [];
   const GROUPS = window.GROUPS || [];
+  const ALGORITHMS = window.ALGORITHMS || [];
 
   const topicById = new Map(THEORY.map((topic) => [topic.id, topic]));
   const groupById = new Map(GROUPS.map((group) => [group.id, group]));
+
+  const algorithmsByTopic = new Map();
+  ALGORITHMS.forEach((algorithm) => {
+    (algorithm.topics || []).forEach((topicId) => {
+      if (!algorithmsByTopic.has(topicId)) algorithmsByTopic.set(topicId, []);
+      algorithmsByTopic.get(topicId).push(algorithm);
+    });
+  });
 
   const KEY_LAST = "ads.lastResult";
   const KEY_SETTINGS = "ads.testSettings";
@@ -81,6 +90,22 @@
     if (n10 === 1 && n100 !== 11) return one;
     if (n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 >= 20)) return few;
     return many;
+  }
+
+  function algorithmLink(topicId, mode) {
+    const list = algorithmsByTopic.get(topicId) || [];
+    if (!list.length) return "";
+    const single = list.length === 1;
+    const href = single
+      ? "algo.html?id=" + encodeURIComponent(list[0].id)
+      : "algorithms.html?topic=" + topicId;
+    const label = single
+      ? (mode === "review" ? "Подробнее: " : "Алгоритм: ") + list[0].title
+      : (mode === "review" ? "Алгоритмы по теме: " : "Алгоритмы: ") + list.length;
+    const cls = mode === "review" ? "review-algo" : "chip chip-link";
+    return (
+      '<a class="' + cls + '" href="' + href + '">' + esc(label) + (mode === "review" ? " →" : "") + "</a>"
+    );
   }
 
   function poolFor(mode) {
@@ -395,7 +420,8 @@
         (state.index + 1) +
         " из " +
         state.list.length +
-        "</span>";
+        "</span>" +
+        algorithmLink(question.topic, "meta");
     }
 
     const title = $("#questionText");
@@ -691,6 +717,7 @@
           '<p class="review-why">' +
           esc(question.why) +
           "</p>" +
+          algorithmLink(question.topic, "review") +
           "</div>"
         );
       })

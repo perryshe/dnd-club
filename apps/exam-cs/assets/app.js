@@ -11,6 +11,7 @@
   const LECTURES = window.LECTURES || [];
   const CHEATSHEET = window.CHEATSHEET || [];
   const QUESTIONS = window.QUESTIONS || [];
+  const ALGORITHMS = window.ALGORITHMS || [];
 
   const KEY_STUDIED = "ads.studied";
   const KEY_THEME = "ads.theme";
@@ -27,6 +28,14 @@
   QUESTIONS.forEach((q) => {
     questionCountByTopic.set(q.topic, (questionCountByTopic.get(q.topic) || 0) + 1);
     if (q.exam) examTopics.add(q.topic);
+  });
+
+  const algorithmsByTopic = new Map();
+  ALGORITHMS.forEach((algorithm) => {
+    (algorithm.topics || []).forEach((topicId) => {
+      if (!algorithmsByTopic.has(topicId)) algorithmsByTopic.set(topicId, []);
+      algorithmsByTopic.get(topicId).push(algorithm);
+    });
   });
 
   const ICON_CHECK =
@@ -233,12 +242,37 @@
           : "") +
         (count ? '<span class="chip">' + count + " вопр.</span>" : "");
 
+      const algorithms = algorithmsByTopic.get(topic.id) || [];
+      const algorithmBlock = algorithms.length
+        ? '<div class="topic-algos">' +
+          '<span class="topic-algos-label">Алгоритмы по теме</span>' +
+          '<div class="topic-algo-links">' +
+          algorithms
+            .map(
+              (algorithm) =>
+                '<a class="topic-algo-link" href="algo.html?id=' +
+                encodeURIComponent(algorithm.id) +
+                '"><b>' +
+                esc(algorithm.title) +
+                "</b><span>" +
+                esc(algorithm.complexity || "") +
+                "</span></a>"
+            )
+            .join("") +
+          "</div>" +
+          '<a class="topic-algo-all" href="algorithms.html?topic=' +
+          topic.id +
+          '">Все алгоритмы темы →</a>' +
+          "</div>"
+        : "";
+
       const body =
         (topic.lead ? '<p class="topic-lead">' + topic.lead + "</p>" : "") +
         (topic.sections || []).map(renderSection).join("") +
         (topic.exam
           ? '<div class="exam"><b>На экзамене:</b> ' + topic.exam + "</div>"
           : "") +
+        algorithmBlock +
         '<div class="topic-actions">' +
         (lectureIndex != null
           ? '<button class="btn btn-ghost btn-sm js-lecture" type="button" data-lecture="' +
@@ -510,6 +544,8 @@
   function renderCounters() {
     const bank = $("#bankCount");
     if (bank) bank.textContent = QUESTIONS.length || "—";
+    const algos = $("#algoCount");
+    if (algos) algos.textContent = ALGORITHMS.length || "—";
   }
 
   /* ------------------------------------------------------------------ */
@@ -578,7 +614,7 @@
         '<div class="lecture-meta"><b>' +
         esc(lecture.title) +
         "</b><span>" +
-        esc(group ? group.name : "Аудиолекция") +
+        esc(group ? group.name : lecture.meta || "Аудиолекция") +
         " · mp3</span></div>" +
         '<button class="play-mini" type="button" data-play="' +
         index +

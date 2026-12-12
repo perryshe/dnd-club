@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Конспект к экзамену по алгоритмам и структурам данных: 37 тем, 37 алгоритмов, аудиолекции и тест с разбором ошибок.">
+  <title>АиСД · Конспект к экзамену</title>
   <link rel="icon" href="assets/favicon.svg?v=1" type="image/svg+xml">
   <link rel="shortcut icon" href="assets/favicon.svg?v=1">
-  <meta name="description" content="Конспект к экзамену по алгоритмам и структурам данных: 35 тем, аудиолекции и тест с разбором ошибок.">
-  <title>АиСД · Конспект к экзамену</title>
-  <link rel="stylesheet" href="assets/styles.css?v=2">
+  <link rel="stylesheet" href="assets/styles.css?v=3">
   <script>
     try {
       var savedTheme = localStorage.getItem("ads.theme");
@@ -16,9 +16,10 @@
       }
     } catch (e) {}
   </script>
-  <script src="assets/data-theory.js?v=2" defer></script>
-  <script src="assets/data-questions.js?v=2" defer></script>
-  <script src="assets/app.js?v=2" defer></script>
+  <script src="assets/data-theory.js?v=4" defer></script>
+  <script src="assets/data-questions.js?v=3" defer></script>
+  <script src="assets/data-algorithms.js?v=4" defer></script>
+  <script src="assets/app.js?v=3" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">К содержанию</a>
@@ -36,6 +37,10 @@
         <a class="nav-link active" href="index.html" aria-current="page">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           <span>Теория</span>
+        </a>
+        <a class="nav-link" href="algorithms.html">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.2 7.5l2.6 8.3M15.8 7.5l-2.6 8.3M8.5 6h7"/></svg>
+          <span>Алгоритмы</span>
         </a>
         <a class="nav-link" href="test.html">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -59,9 +64,9 @@
           <span class="kicker">Конспект к экзамену</span>
           <h1>Алгоритмы и структуры <span>данных</span></h1>
           <p class="hero-lead">
-            35 тем без воды, 8 аудиолекций и тест с разбором ошибок.
-            От RAM-модели и красно-чёрных деревьев до NP-полноты,
-            фильтра Блума и HyperLogLog.
+            37 тем без воды, 37 алгоритмов с бытовыми пояснениями,
+            9 аудиолекций и тест с разбором ошибок. От RAM-модели и
+            красно-чёрных деревьев до NP-полноты, фильтра Блума и HyperLogLog.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="test.html">
@@ -75,8 +80,9 @@
             <a class="btn btn-soft" href="#cheatsheet">Шпаргалка</a>
           </div>
           <div class="hero-stats">
-            <div class="hero-stat"><b>35</b><span>тем</span></div>
-            <div class="hero-stat"><b>8</b><span>аудиолекций</span></div>
+            <div class="hero-stat"><b>37</b><span>тем</span></div>
+            <div class="hero-stat"><b id="algoCount">—</b><span>алгоритмов</span></div>
+            <div class="hero-stat"><b>9</b><span>аудиолекций</span></div>
             <div class="hero-stat"><b id="bankCount">—</b><span>вопросов</span></div>
             <div class="hero-stat"><b>5</b><span>режимов теста</span></div>
           </div>
@@ -131,7 +137,7 @@
           <span class="chip" id="searchCount" hidden></span>
           <span class="progress-pill" title="Изученные темы">
             <span class="mini-ring" id="miniRing"></span>
-            <span class="progress-text"><b id="progressText">0 / 35</b> изучено</span>
+            <span class="progress-text"><b id="progressText">0 / 37</b> изучено</span>
           </span>
           <button class="btn btn-ghost btn-sm" id="expandAll" type="button">Развернуть</button>
           <button class="btn btn-ghost btn-sm" id="collapseAll" type="button">Свернуть</button>
@@ -144,7 +150,7 @@
             <div class="progress-card-top">
               <div>
                 <h3>Прогресс</h3>
-                <p id="progressSub">0 из 35 тем изучено</p>
+                <p id="progressSub">0 из 37 тем изучено</p>
               </div>
               <div class="progress-ring" id="progressRing"><span id="progressPercent">0%</span></div>
             </div>
@@ -159,6 +165,7 @@
         <div class="content">
           <div class="mobile-topics">
             <a class="btn btn-ghost btn-sm" href="#topicList">К темам</a>
+            <a class="btn btn-ghost btn-sm" href="algorithms.html">Алгоритмы</a>
             <a class="btn btn-ghost btn-sm" href="test.html">К тесту</a>
             <a class="btn btn-ghost btn-sm" href="#cheatsheet">Шпаргалка</a>
           </div>
@@ -168,7 +175,7 @@
               <div>
                 <span class="kicker">Аудио</span>
                 <h2>Лекции — можно слушать по дороге</h2>
-                <p>8 коротких аудиолекций по блокам конспекта. Формат mp3, работает без интернета.</p>
+                <p>9 коротких аудиолекций простым языком. Последняя — тест: вопрос и правильный ответ подряд. Формат mp3, работает без интернета.</p>
               </div>
               <button class="btn btn-primary" id="playAll" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-14 9V3z"/></svg>
@@ -199,7 +206,7 @@
   <footer class="footer">
     <div class="footer-inner">
       <span>АиСД · конспект к экзамену. Собрано по PDF и материалам проектов A1/A2.</span>
-      <span><a href="index.html">Теория</a> · <a href="test.html">Тест</a> · <a href="#main">Наверх ↑</a></span>
+      <span><a href="index.html">Теория</a> · <a href="algorithms.html">Алгоритмы</a> · <a href="test.html">Тест</a> · <a href="#main">Наверх ↑</a></span>
     </div>
   </footer>
 
