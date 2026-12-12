@@ -24,6 +24,7 @@ type Props = {
   session?: { user?: { role?: string } } | null
   t21Url?: string
   examUrl?: string
+  aiUrl?: string
   basePath?: string
   actions?: ReactNode
 }
@@ -140,7 +141,7 @@ export function ClubHeader({ club, rightContent, showExam = true }: ClubHeaderPr
 
 // --- ClubNav (top bar) ---
 
-export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, examUrl, basePath, actions }: Props) {
+export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, examUrl, aiUrl, basePath, actions }: Props) {
   const [t21Open, setT21Open] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -208,6 +209,12 @@ export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, examUr
               <span className="text-xs">АиСД</span>
             </a>
           )}
+          {aiUrl && (
+            <a href={aiUrl} className="flex items-center gap-2 font-bold text-sky-400 hover:text-sky-300 transition whitespace-nowrap">
+              <span className="w-4 h-4 rounded flex items-center justify-center bg-sky-600 text-white text-[8px] font-bold shrink-0">AI</span>
+              <span className="text-xs">ИИ</span>
+            </a>
+          )}
         </div>
 
         {actions && (
@@ -254,6 +261,16 @@ export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, examUr
                     >
                       <span className="w-4 h-4 rounded flex items-center justify-center bg-emerald-600 text-white text-[8px] font-bold shrink-0">A</span>
                       <span className="text-xs">АиСД</span>
+                    </a>
+                  )}
+                  {aiUrl && (
+                    <a
+                      href={aiUrl}
+                      onClick={() => setMobileOpen(false)}
+                      className="flex items-center gap-2 w-full px-3 py-2.5 text-sm font-semibold text-sky-400 hover:bg-slate-800 transition"
+                    >
+                      <span className="w-4 h-4 rounded flex items-center justify-center bg-sky-600 text-white text-[8px] font-bold shrink-0">AI</span>
+                      <span className="text-xs">ИИ</span>
                     </a>
                   )}
                 </div>

@@ -55,6 +55,7 @@ services:
       - NEXT_PUBLIC_DND_CLUB_URL=https://d21-club.ru
       - NEXT_PUBLIC_T21_GAME_URL=https://d21-club.ru/t21
       - NEXT_PUBLIC_EXAM_CS_URL=https://d21-club.ru/exam/
+      - NEXT_PUBLIC_AI_CS_URL=https://d21-club.ru/ai/
       - ADMIN_EMAIL=admin@dnd-club.ru
       - ADMIN_PASSWORD=admin123
       - APP_VERSION=${APP_VERSION:-1.2.0}
@@ -90,6 +91,15 @@ services:
     restart: always
     ports:
       - "3004:80"
+
+  ai-cs:
+    build:
+      context: .
+      dockerfile: apps/ai-cs/Dockerfile
+    container_name: ai-cs
+    restart: always
+    ports:
+      - "3005:80"
 
 volumes:
   pgdata:
