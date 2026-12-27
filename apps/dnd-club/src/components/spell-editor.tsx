@@ -1,5 +1,6 @@
 "use client"
 
+import { useMemo } from "react"
 import {
   emptySpellEntry,
   SPELL_LEVELS,
@@ -8,6 +9,7 @@ import {
 } from "@/lib/dnd-spells"
 import type { CatalogSpell } from "@/lib/catalog-types"
 import CatalogPicker from "@/components/catalog-picker"
+import SortToggle, { sortByMode, useSortMode } from "@/components/sort-toggle"
 
 type Props = {
   entries: SpellEntry[]
@@ -31,6 +33,9 @@ export default function SpellEditor({
   inputClass = fieldClass,
   spells = [],
 }: Props) {
+  const sort = useSortMode()
+  const sorted = useMemo(() => sortByMode(entries, sort), [entries, sort])
+
   function updateEntry(id: string, patch: Partial<SpellEntry>) {
     onChange(entries.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)))
   }
@@ -57,8 +62,6 @@ export default function SpellEditor({
     ])
   }
 
-  const sorted = [...entries].sort((a, b) => a.level - b.level)
-
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -68,13 +71,16 @@ export default function SpellEditor({
           onPick={addCatalogSpell}
           className="flex-1"
         />
-        <button
-          type="button"
-          onClick={() => onChange([...entries, emptySpellEntry()])}
-          className="shrink-0 rounded-lg border border-amber-700/60 bg-amber-900/20 px-3 py-2 text-sm font-semibold text-amber-300 transition hover:border-amber-500"
-        >
-          + Своё заклинание
-        </button>
+        <div className="flex items-center gap-2">
+          <SortToggle />
+          <button
+            type="button"
+            onClick={() => onChange([...entries, emptySpellEntry()])}
+            className="shrink-0 rounded-lg border border-amber-700/60 bg-amber-900/20 px-3 py-2 text-sm font-semibold text-amber-300 transition hover:border-amber-500"
+          >
+            + Своё заклинание
+          </button>
+        </div>
       </div>
 
       {entries.length === 0 && (

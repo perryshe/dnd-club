@@ -1,7 +1,9 @@
 "use client"
 
+import { useMemo } from "react"
 import NumberField from "@/components/number-field"
 import CatalogPicker from "@/components/catalog-picker"
+import SortToggle, { sortByMode, useSortMode } from "@/components/sort-toggle"
 import {
   formatWeight,
   inventoryWeight,
@@ -40,6 +42,8 @@ export default function InventoryEditor({
   inputClass = fieldClass,
   catalogItems = [],
 }: Props) {
+  const sort = useSortMode()
+  const shown = useMemo(() => sortByMode(items, sort), [items, sort])
   const total = inventoryWeight(items, gold)
 
   function updateItem(id: string, patch: Partial<InventoryItem>) {
@@ -112,13 +116,16 @@ export default function InventoryEditor({
             onPick={addCatalogItem}
             className="flex-1"
           />
-          <button
-            type="button"
-            onClick={() => onItemsChange([...items, newItem()])}
-            className="shrink-0 rounded-lg border border-amber-700/60 bg-amber-900/20 px-3 py-2 text-sm font-semibold text-amber-300 transition hover:border-amber-500"
-          >
-            + Свой предмет
-          </button>
+          <div className="flex items-center gap-2">
+            <SortToggle />
+            <button
+              type="button"
+              onClick={() => onItemsChange([...items, newItem()])}
+              className="shrink-0 rounded-lg border border-amber-700/60 bg-amber-900/20 px-3 py-2 text-sm font-semibold text-amber-300 transition hover:border-amber-500"
+            >
+              + Свой предмет
+            </button>
+          </div>
         </div>
 
         {items.length === 0 && (
@@ -128,7 +135,7 @@ export default function InventoryEditor({
         )}
 
         <div className="space-y-2">
-          {items.map((item) => (
+          {shown.map((item) => (
             <div key={item.id} className="rounded-lg border border-slate-700 bg-slate-900/50 p-2 space-y-1.5">
               <div className="flex items-center gap-2">
                 <input

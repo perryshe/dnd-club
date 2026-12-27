@@ -1,24 +1,30 @@
 "use client"
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
+import NumberField from "@/components/number-field"
 import {
+  deleteCatalogAbility,
   deleteCatalogItem,
   deleteCatalogSpell,
+  saveCatalogAbility,
   saveCatalogItem,
   saveCatalogSpell,
 } from "@/lib/catalog-actions"
 import { SPELL_LEVELS, SPELL_SCHOOLS, spellLevelLabel } from "@/lib/dnd-spells"
 import { formatWeight } from "@/lib/inventory"
 import {
+  ABILITY_EFFECT_STATS,
   DEFAULT_ITEM_CATEGORY,
+  abilityEffectLabel,
+  type CatalogAbility,
   type CatalogItem,
   type CatalogSpell,
 } from "@/lib/catalog-types"
 
-type Tab = "items" | "spells"
+type Tab = "items" | "spells" | "abilities"
 type Filter = "all" | "missing" | "recent"
 
-/** Единый черновик для вещи и заклинания: неиспользуемые поля просто игнорируются. */
+/** Единый черновик для вещи, заклинания и навыка: неиспользуемые поля игнорируются. */
 type Draft = {
   id: string | null
   name: string
@@ -28,9 +34,11 @@ type Draft = {
   school: string
   description: string
   url: string
+  effectStat: string
+  effectValue: number
 }
 
-type Editor = { kind: "item" | "spell"; draft: Draft }
+type Editor = { kind: "item" | "spell" | "ability"; draft: Draft }
 
 type Toast = { text: string; undo?: () => void } | null
 
@@ -59,28 +67,27 @@ function blankDraft(): Draft {
     school: "",
     description: "",
     url: "",
+    effectStat: "",
+    effectValue: 0,
   }
 }
 
 function draftFromItem(item: CatalogItem): Draft {
   return {
+    ...blankDraft(),
     id: item.id,
     name: item.name,
     category: item.category || DEFAULT_ITEM_CATEGORY,
     weight: item.weight,
-    level: 0,
-    school: "",
     description: item.description,
-    url: "",
   }
 }
 
 function draftFromSpell(spell: CatalogSpell): Draft {
   return {
+    ...blankDraft(),
     id: spell.id,
     name: spell.name,
-    category: DEFAULT_ITEM_CATEGORY,
-    weight: 0,
     level: spell.level,
     school: spell.school,
     description: spell.description,
@@ -88,24 +95,48 @@ function draftFromSpell(spell: CatalogSpell): Draft {
   }
 }
 
-function editorFromRecord(kind: "item" | "spell", record: CatalogItem | CatalogSpell): Editor {
+function draftFromAbility(a: CatalogAbility): Draft {
+  return {
+    ...blankDraft(),
+    id: a.id,
+    name: a.name,
+    description: a.description,
+    effectStat: a.effectStat,
+    effectValue: a.effectValue,
+  }
+}
+
+function editorFromRecord(
+  kind: "item" | "spell" | "ability",
+  record: CatalogItem | CatalogSpell | CatalogAbility,
+): Editor {
   return {
     kind,
-    draft: kind === "item" ? draftFromItem(record as CatalogItem) : draftFromSpell(record as CatalogSpell),
+    draft:
+      kind === "item"
+        ? draftFromItem(record as CatalogItem)
+        : kind === "ability"
+          ? draftFromAbility(record as CatalogAbility)
+          : draftFromSpell(record as CatalogSpell),
   }
 }
 
 function newEditor(tab: Tab): Editor {
-  return { kind: tab === "items" ? "item" : "spell", draft: blankDraft() }
+  return {
+    kind: tab === "items" ? "item" : tab === "abilities" ? "ability" : "spell",
+    draft: blankDraft(),
+  }
 }
+
+type AnyRecord = CatalogItem | CatalogSpell | CatalogAbility
 
 /** Фильтрация, поиск и сортировка общего списка каталога. */
 function visibleRecords(
-  records: Array<CatalogItem | CatalogSpell>,
+  records: AnyRecord[],
   kind: Tab,
   query: string,
   filter: Filter,
-): Array<CatalogItem | CatalogSpell> {
+): AnyRecord[] {
   const needle = query.trim().toLowerCase()
   const matched = records.filter((record) => {
     if (filter === "missing" && record.description.trim()) return false
@@ -113,6 +144,10 @@ function visibleRecords(
     if (kind === "items") {
       const item = record as CatalogItem
       return `${item.name} ${item.category} ${item.description}`.toLowerCase().includes(needle)
+    }
+    if (kind === "abilities") {
+      const ability = record as CatalogAbility
+      return `${ability.name} ${ability.description} ${abilityEffectLabel(ability.effectStat, ability.effectValue)}`.toLowerCase().includes(needle)
     }
     const spell = record as CatalogSpell
     return `${spell.name} ${spell.school} ${spell.description}`.toLowerCase().includes(needle)
@@ -134,12 +169,14 @@ function visibleRecords(
         ) || itemA.name.localeCompare(itemB.name, "ru")
       )
     })
-  } else {
+  } else if (kind === "spells") {
     sorted.sort((a, b) => {
       const spellA = a as CatalogSpell
       const spellB = b as CatalogSpell
       return spellA.level - spellB.level || spellA.name.localeCompare(spellB.name, "ru")
     })
+  } else {
+    sorted.sort((a, b) => a.name.localeCompare(b.name, "ru"))
   }
   return sorted
 }
@@ -147,15 +184,18 @@ function visibleRecords(
 export default function CatalogAdmin({
   items,
   spells,
+  abilities = [],
 }: {
   items: CatalogItem[]
   spells: CatalogSpell[]
+  abilities?: CatalogAbility[]
 }) {
   const [tab, setTab] = useState<Tab>("items")
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<Filter>("all")
   const [itemList, setItemList] = useState<CatalogItem[]>(items)
   const [spellList, setSpellList] = useState<CatalogSpell[]>(spells)
+  const [abilityList, setAbilityList] = useState<CatalogAbility[]>(abilities)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
@@ -165,7 +205,8 @@ export default function CatalogAdmin({
   const saveRef = useRef<(advance: boolean) => void>(() => {})
   const hasEditorRef = useRef(false)
 
-  const activeList: Array<CatalogItem | CatalogSpell> = tab === "items" ? itemList : spellList
+  const activeList: AnyRecord[] =
+    tab === "items" ? itemList : tab === "abilities" ? abilityList : spellList
   const visible = visibleRecords(activeList, tab, query, filter)
   const activeId = editor?.draft.id ?? null
 
@@ -198,8 +239,8 @@ export default function CatalogAdmin({
     setError("")
   }
 
-  function selectRecord(record: CatalogItem | CatalogSpell) {
-    setEditor(editorFromRecord(tab === "items" ? "item" : "spell", record))
+  function selectRecord(record: AnyRecord) {
+    setEditor(editorFromRecord(tab === "items" ? "item" : tab === "abilities" ? "ability" : "spell", record))
     setError("")
   }
 
@@ -214,14 +255,16 @@ export default function CatalogAdmin({
     const formData = new FormData()
     if (draft.id) formData.set("id", draft.id)
     formData.set("name", draft.name)
+    formData.set("description", draft.description)
     if (kind === "item") {
       formData.set("category", draft.category)
       formData.set("weight", String(draft.weight))
-      formData.set("description", draft.description)
+    } else if (kind === "ability") {
+      formData.set("effectStat", draft.effectStat)
+      formData.set("effectValue", String(draft.effectValue))
     } else {
       formData.set("level", String(draft.level))
       formData.set("school", draft.school)
-      formData.set("description", draft.description)
       formData.set("url", draft.url)
     }
 
@@ -229,9 +272,13 @@ export default function CatalogAdmin({
     setError("")
     try {
       const saved =
-        kind === "item" ? await saveCatalogItem(formData) : await saveCatalogSpell(formData)
+        kind === "item"
+          ? await saveCatalogItem(formData)
+          : kind === "ability"
+            ? await saveCatalogAbility(formData)
+            : await saveCatalogSpell(formData)
       const now = new Date().toISOString()
-      let nextList: Array<CatalogItem | CatalogSpell>
+      let nextList: AnyRecord[]
 
       if (kind === "item") {
         const record: CatalogItem = {
@@ -246,6 +293,19 @@ export default function CatalogAdmin({
           ? itemList.map((existing) => (existing.id === saved.id ? record : existing))
           : [...itemList, record]
         setItemList(nextList as CatalogItem[])
+      } else if (kind === "ability") {
+        const record: CatalogAbility = {
+          id: saved.id,
+          name: draft.name.trim(),
+          description: draft.description.trim(),
+          effectStat: draft.effectStat,
+          effectValue: draft.effectStat ? draft.effectValue : 0,
+          updatedAt: now,
+        }
+        nextList = draft.id
+          ? abilityList.map((existing) => (existing.id === saved.id ? record : existing))
+          : [...abilityList, record]
+        setAbilityList(nextList as CatalogAbility[])
       } else {
         const record: CatalogSpell = {
           id: saved.id,
@@ -263,7 +323,7 @@ export default function CatalogAdmin({
       }
 
       if (advance) {
-        const listTab: Tab = kind === "item" ? "items" : "spells"
+        const listTab: Tab = kind === "item" ? "items" : kind === "ability" ? "abilities" : "spells"
         const ordered = visibleRecords(nextList, listTab, query, filter)
         const index = ordered.findIndex((record) => record.id === saved.id)
         const next = index >= 0 ? ordered[index + 1] ?? null : null
@@ -279,27 +339,36 @@ export default function CatalogAdmin({
     }
   }
 
-  async function restoreRecord(kind: "item" | "spell", record: CatalogItem | CatalogSpell) {
+  async function restoreRecord(kind: "item" | "spell" | "ability", record: AnyRecord) {
     const formData = new FormData()
     formData.set("name", record.name)
+    formData.set("description", record.description)
     if (kind === "item") {
       const item = record as CatalogItem
       formData.set("category", item.category)
       formData.set("weight", String(item.weight))
-      formData.set("description", item.description)
+    } else if (kind === "ability") {
+      const a = record as CatalogAbility
+      formData.set("effectStat", a.effectStat)
+      formData.set("effectValue", String(a.effectValue))
     } else {
       const spell = record as CatalogSpell
       formData.set("level", String(spell.level))
       formData.set("school", spell.school)
-      formData.set("description", spell.description)
       formData.set("url", spell.url)
     }
     try {
       const saved =
-        kind === "item" ? await saveCatalogItem(formData) : await saveCatalogSpell(formData)
+        kind === "item"
+          ? await saveCatalogItem(formData)
+          : kind === "ability"
+            ? await saveCatalogAbility(formData)
+            : await saveCatalogSpell(formData)
       const now = new Date().toISOString()
       if (kind === "item") {
         setItemList((prev) => [...prev, { ...(record as CatalogItem), id: saved.id, updatedAt: now }])
+      } else if (kind === "ability") {
+        setAbilityList((prev) => [...prev, { ...(record as CatalogAbility), id: saved.id, updatedAt: now }])
       } else {
         setSpellList((prev) => [...prev, { ...(record as CatalogSpell), id: saved.id, updatedAt: now }])
       }
@@ -317,10 +386,12 @@ export default function CatalogAdmin({
     if (!recordId) return
     if (!window.confirm(`Удалить «${recordName}» из каталога?`)) return
 
-    const snapshot: CatalogItem | CatalogSpell | undefined =
+    const snapshot: AnyRecord | undefined =
       kind === "item"
         ? itemList.find((item) => item.id === recordId)
-        : spellList.find((spell) => spell.id === recordId)
+        : kind === "ability"
+          ? abilityList.find((a) => a.id === recordId)
+          : spellList.find((spell) => spell.id === recordId)
 
     setSaving(true)
     setError("")
@@ -329,6 +400,9 @@ export default function CatalogAdmin({
         if (kind === "item") {
           await deleteCatalogItem(recordId)
           setItemList((prev) => prev.filter((item) => item.id !== recordId))
+        } else if (kind === "ability") {
+          await deleteCatalogAbility(recordId)
+          setAbilityList((prev) => prev.filter((a) => a.id !== recordId))
         } else {
           await deleteCatalogSpell(recordId)
           setSpellList((prev) => prev.filter((spell) => spell.id !== recordId))
@@ -391,13 +465,22 @@ export default function CatalogAdmin({
             <button type="button" onClick={() => switchTab("spells")} className={chipClass(tab === "spells")}>
               Заклинания · {spellList.length}
             </button>
+            <button type="button" onClick={() => switchTab("abilities")} className={chipClass(tab === "abilities")}>
+              Навыки · {abilityList.length}
+            </button>
           </div>
 
           <div className="flex gap-2">
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={tab === "items" ? "Поиск по вещам…" : "Поиск по заклинаниям…"}
+              placeholder={
+                tab === "items"
+                  ? "Поиск по вещам…"
+                  : tab === "abilities"
+                    ? "Поиск по навыкам…"
+                    : "Поиск по заклинаниям…"
+              }
               className={`${inputClass} flex-1`}
             />
             <button
@@ -449,11 +532,15 @@ export default function CatalogAdmin({
             ) : (
               visible.map((record) => {
                 const isItem = tab === "items"
+                const isAbility = tab === "abilities"
                 const item = record as CatalogItem
                 const spell = record as CatalogSpell
+                const ability = record as CatalogAbility
                 const subtitle = isItem
                   ? `${item.category || DEFAULT_ITEM_CATEGORY} · ${formatWeight(item.weight)}`
-                  : `${spellLevelLabel(spell.level)}${spell.school ? ` · ${spell.school}` : ""}`
+                  : isAbility
+                    ? abilityEffectLabel(ability.effectStat, ability.effectValue) || "Навык"
+                    : `${spellLevelLabel(spell.level)}${spell.school ? ` · ${spell.school}` : ""}`
                 return (
                   <button
                     key={record.id}
@@ -498,7 +585,7 @@ export default function CatalogAdmin({
                   {editor.draft.id ? "Правка каталога" : "Новая запись"}
                 </p>
                 <h3 className="mt-1 text-lg font-bold text-amber-100">
-                  {editor.kind === "item" ? "Вещь" : "Заклинание"}
+                  {editor.kind === "item" ? "Вещь" : editor.kind === "ability" ? "Навык" : "Заклинание"}
                 </h3>
               </div>
               <button
@@ -536,13 +623,41 @@ export default function CatalogAdmin({
                 </label>
                 <label className={labelClass}>
                   Вес за единицу (фнт)
-                  <input
+                  <NumberField
                     value={editor.draft.weight}
-                    onChange={(event) => patchDraft({ weight: Number(event.target.value) || 0 })}
-                    type="number"
+                    onValueChange={(weight) => patchDraft({ weight })}
                     min={0}
                     max={9999}
-                    step={0.01}
+                    allowDecimal
+                    className={`${inputClass} mt-1`}
+                  />
+                </label>
+              </div>
+            ) : editor.kind === "ability" ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className={labelClass}>
+                  Влияние на характеристику
+                  <select
+                    value={editor.draft.effectStat}
+                    onChange={(event) => patchDraft({ effectStat: event.target.value })}
+                    className={`${inputClass} mt-1`}
+                  >
+                    {ABILITY_EFFECT_STATS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={labelClass}>
+                  Значение эффекта
+                  <NumberField
+                    value={editor.draft.effectValue}
+                    onValueChange={(effectValue) => patchDraft({ effectValue })}
+                    allowNegative
+                    min={-999}
+                    max={999}
+                    disabled={!editor.draft.effectStat}
                     className={`${inputClass} mt-1`}
                   />
                 </label>

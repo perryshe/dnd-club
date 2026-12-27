@@ -147,3 +147,54 @@ export async function deleteCatalogSpell(id: string) {
   }
   revalidateCatalog()
 }
+
+
+const ALLOWED_EFFECT_STATS = new Set(["","ac","maxHp","hp","speed","initiative","proficiencyBonus","str","dex","con","int","wis","cha"])
+
+/** Создать или обновить умение каталога. Возвращает сохранённую запись. */
+export async function saveCatalogAbility(
+  formData: FormData,
+): Promise<{ id: string; name: string }> {
+  await requireSAdmin()
+
+  const id = readString(formData, "id", 64)
+  const name = readString(formData, "name", 120)
+  if (!name) throw new Error("Укажите название умения")
+
+  const description = readString(formData, "description", 2000)
+  const effectStatRaw = readString(formData, "effectStat", 40)
+  const effectStat = ALLOWED_EFFECT_STATS.has(effectStatRaw) ? effectStatRaw : ""
+  const effectValue = Math.round(clampNumber(formData.get("effectValue"), -999, 999))
+
+  let saved: { id: string; name: string }
+  try {
+    if (id) {
+      saved = await prisma.catalogAbility.update({
+        where: { id },
+        data: { name, description, effectStat, effectValue: effectStat ? effectValue : 0 },
+        select: { id: true, name: true },
+      })
+    } else {
+      saved = await prisma.catalogAbility.create({
+        data: { name, description, effectStat, effectValue: effectStat ? effectValue : 0 },
+        select: { id: true, name: true },
+      })
+    }
+  } catch (error) {
+    describeError(error)
+  }
+
+  revalidateCatalog()
+  return saved
+}
+
+/** Удалить умение каталога. */
+export async function deleteCatalogAbility(id: string) {
+  await requireSAdmin()
+  try {
+    await prisma.catalogAbility.delete({ where: { id } })
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+}

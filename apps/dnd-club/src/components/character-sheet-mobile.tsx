@@ -20,6 +20,8 @@ import {
 import NumberField from "@/components/number-field";
 import InventoryEditor from "@/components/inventory-editor";
 import SpellEditor from "@/components/spell-editor";
+import AbilityEditor from "@/components/ability-editor";
+import SortToggle, { sortByMode, useSortMode } from "@/components/sort-toggle";
 import HeroStars from "@/components/hero-stars";
 import type { HeroStarInfo } from "@/lib/hero-stars";
 import {
@@ -36,13 +38,21 @@ import {
   spellLevelLabel,
   type SpellEntry,
 } from "@/lib/dnd-spells"
-import type { CatalogItem, CatalogSpell } from "@/lib/catalog-types";
+import { carryingCapacity, effectiveSpeed, encumbranceStatus } from "@/lib/encumbrance";
+import {
+  abilityEffectLabel,
+  applyAbilityEffect,
+  normalizeAbilities,
+  type CharacterAbility,
+} from "@/lib/character-abilities";
+import type { CatalogAbility, CatalogItem, CatalogSpell } from "@/lib/catalog-types";
 
-type Tab = "stats" | "combat" | "spells" | "details";
+type Tab = "stats" | "combat" | "abilities" | "spells" | "details";
 
 const TAB_ICONS: Record<Tab, string> = {
   stats: "S",
   combat: "C",
+  abilities: "N",
   spells: "M",
   details: "D",
 };
@@ -50,6 +60,7 @@ const TAB_ICONS: Record<Tab, string> = {
 const TAB_LABELS: Record<Tab, string> = {
   stats: "Характеристики",
   combat: "Бой",
+  abilities: "Навыки",
   spells: "Магия",
   details: "Детали",
 };
@@ -64,6 +75,7 @@ type Props = {
   heroStars?: HeroStarInfo;
   catalogItems?: CatalogItem[];
   catalogSpells?: CatalogSpell[];
+  catalogAbilities?: CatalogAbility[];
   /** "desktop" — встраиваемый редактор с вкладками без мобильного низа. */
   variant?: "mobile" | "desktop";
 };
@@ -77,7 +89,9 @@ export default function MobileCharacterSheet(props: Props) {
   const isDesktop = props.variant === "desktop";
   const catalogItems = props.catalogItems ?? [];
   const catalogSpells = props.catalogSpells ?? [];
+  const catalogAbilities = props.catalogAbilities ?? [];
   const canEdit = isOwner || isAdmin;
+  const sortMode = useSortMode();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -110,6 +124,9 @@ export default function MobileCharacterSheet(props: Props) {
     if (stored.length > 0) return stored;
     return legacySpellsToEntries(sheet.spells);
   });
+  const [characterAbilities, setCharacterAbilities] = useState<CharacterAbility[]>(() =>
+    normalizeAbilities(sheet.characterAbilities)
+  );
   const [name, setName] = useState(character.name || "");
   const [race, setRace] = useState(character.race || "");
   const [charClass, setCharClass] = useState(character.class || "");
@@ -160,6 +177,42 @@ export default function MobileCharacterSheet(props: Props) {
     setAttacks(attacks.filter((_, idx) => idx !== i));
   }
 
+  function updateAbilityEffectField(field: string, updater: (current: number) => number) {
+    switch (field) {
+      case "str":
+      case "dex":
+      case "con":
+      case "int":
+      case "wis":
+      case "cha":
+        setStats((s) => ({ ...s, [field]: updater(s[field] ?? 10) }));
+        break;
+      case "hp":
+        setHp((v) => updater(v));
+        break;
+      case "maxHp":
+        setMaxHp((v) => updater(v));
+        break;
+      case "ac":
+        setAc((v) => updater(v));
+        break;
+      case "initiative":
+        setInitiative((v) => updater(v));
+        break;
+      case "speed":
+        setSpeed((v) => updater(v));
+        break;
+      case "pb":
+      case "proficiencyBonus":
+        setPb((v) => updater(v));
+        break;
+    }
+  }
+
+  function handleApplyAbilityEffect(stat: string, value: number) {
+    applyAbilityEffect(stat, value, updateAbilityEffectField);
+  }
+
   async function handleSave() {
     const fd = new FormData();
     fd.set("name", name);
@@ -186,6 +239,7 @@ export default function MobileCharacterSheet(props: Props) {
     }
     fd.set("spells", JSON.stringify(legacySpells));
     fd.set("spellEntries", JSON.stringify(spellEntries));
+    fd.set("characterAbilities", JSON.stringify(characterAbilities));
     fd.set("hp", String(hp));
     fd.set("maxHp", String(maxHp));
     fd.set("tempHp", String(tempHp));
@@ -244,25 +298,41 @@ export default function MobileCharacterSheet(props: Props) {
   const sectionClass = "bg-slate-800/50 rounded-xl p-4 border " + accentBorder;
 
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const currentWeight = inventoryWeight(inventory, gold);
+  const encumbrance = encumbranceStatus(stats.str, currentWeight);
+  const moveSpeed = effectiveSpeed(speed, stats.str, currentWeight);
 
   function toggleSection(key: string) {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
-  function Section({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
+  function Section({
+    title,
+    defaultOpen = false,
+    extra,
+    children,
+  }: {
+    title: string
+    defaultOpen?: boolean
+    extra?: React.ReactNode
+    children: React.ReactNode
+  }) {
     const isOpen = openSections[title] ?? (defaultOpen || isDesktop);
     return (
       <div className={sectionClass}>
-        <button
-          onClick={() => toggleSection(title)}
-          aria-expanded={isOpen}
-          className="w-full flex items-center justify-between text-base font-bold text-amber-400 mb-0 bg-transparent border-none cursor-pointer"
-        >
-          <span>{title}</span>
-          <span className={"text-slate-500 transition-transform duration-200 " + (isOpen ? "rotate-180" : "")}>
-            &#9660;
-          </span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => toggleSection(title)}
+            aria-expanded={isOpen}
+            className="flex flex-1 items-center justify-between text-base font-bold text-amber-400 bg-transparent border-none cursor-pointer"
+          >
+            <span>{title}</span>
+            <span className={"ml-2 text-slate-500 transition-transform duration-200 " + (isOpen ? "rotate-180" : "")}>
+              &#9660;
+            </span>
+          </button>
+          {extra}
+        </div>
         {isOpen && <div className="mt-3">{children}</div>}
       </div>
     );
@@ -327,6 +397,21 @@ export default function MobileCharacterSheet(props: Props) {
               ) : (
                 <div className="font-bold">{xp}</div>
               )}
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-slate-700/70 bg-slate-900/50 p-3 text-sm sm:grid-cols-3">
+            <div>
+              <span className="text-[11px] text-slate-400 block">Вес базовый</span>
+              <span className="font-bold text-amber-300">{carryingCapacity(stats.str)} фнт</span>
+            </div>
+            <div>
+              <span className="text-[11px] text-slate-400 block">Вес текущий</span>
+              <span className="font-bold text-amber-300">{currentWeight} фнт</span>
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <span className="text-[11px] text-slate-400 block">Передвижение</span>
+              <span className="font-bold text-slate-100">{moveSpeed} фт</span>
+              <span className="ml-1.5 text-[11px] text-slate-400">({encumbrance.label})</span>
             </div>
           </div>
         </Section>
@@ -473,11 +558,18 @@ export default function MobileCharacterSheet(props: Props) {
               )}
             </div>
             <div>
-              <label className={labelClass}>Скорость</label>
+              <label className={labelClass}>Скорость (базовая)</label>
               {canEdit ? (
-                <NumberField min={1} value={speed} onValueChange={setSpeed} className={inputClass} />
+                <NumberField min={0} value={speed} onValueChange={setSpeed} className={inputClass} />
               ) : (
-                <div className="text-lg font-bold">{speed}</div>
+                <div className="text-lg font-bold">{moveSpeed} фт</div>
+              )}
+              {encumbrance.speedPenalty > 0 ? (
+                <div className="mt-1 text-[11px] text-amber-400">
+                  С нагрузкой: {moveSpeed} фт (−{encumbrance.speedPenalty >= 999 ? speed : encumbrance.speedPenalty}, {encumbrance.label})
+                </div>
+              ) : (
+                <div className="mt-1 text-[11px] text-slate-500">Без штрафа от веса</div>
               )}
             </div>
             <div>
@@ -612,6 +704,49 @@ export default function MobileCharacterSheet(props: Props) {
       </div>
     );
   }
+  function renderAbilitiesTab() {
+    const shown = sortByMode(characterAbilities, sortMode);
+    return (
+      <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
+        <Section
+          title="Навыки и умения (D&D 5e)"
+          extra={canEdit ? undefined : <SortToggle />}
+        >
+          {canEdit ? (
+            <AbilityEditor
+              abilities={characterAbilities}
+              onChange={setCharacterAbilities}
+              onApplyEffect={handleApplyAbilityEffect}
+              catalogAbilities={catalogAbilities}
+            />
+          ) : shown.length === 0 ? (
+            <p className="text-sm text-slate-500">Навыков пока нет.</p>
+          ) : (
+            <div className="space-y-2">
+              {shown.map((a) => {
+                const effect = abilityEffectLabel(a.effectStat, a.effectValue);
+                return (
+                  <div key={a.id} className="rounded-lg border border-slate-700 bg-slate-900/50 p-3">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="font-semibold text-slate-200">{a.name}</span>
+                      {effect && (
+                        <span className="rounded bg-emerald-900/40 border border-emerald-700/40 px-2 py-0.5 text-[11px] text-emerald-300">
+                          {effect}
+                        </span>
+                      )}
+                    </div>
+                    {a.description && (
+                      <p className="mt-1 text-xs text-slate-400 whitespace-pre-wrap">{a.description}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Section>
+      </div>
+    );
+  }
   function renderSpellsTab() {
     return (
       <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
@@ -644,7 +779,7 @@ export default function MobileCharacterSheet(props: Props) {
           </div>
         </Section>
 
-        <Section title="Заклинания и заговоры">
+        <Section title="Заклинания и заговоры" extra={canEdit ? undefined : <SortToggle />}>
           {canEdit ? (
             <SpellEditor
               entries={spellEntries}
@@ -662,7 +797,7 @@ export default function MobileCharacterSheet(props: Props) {
                     {spellLevelLabel(group.level)}
                   </h3>
                   <div className="space-y-2">
-                    {group.spells.map((spell) => (
+                    {sortByMode(group.spells, sortMode).map((spell) => (
                       <div key={spell.id} className="rounded-lg border border-slate-700 bg-slate-800/40 p-2">
                         <div className="flex flex-wrap items-baseline gap-2">
                           <span className="font-semibold text-slate-200">{spell.name}</span>
@@ -707,7 +842,7 @@ export default function MobileCharacterSheet(props: Props) {
 
     return (
       <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
-        <Section title="Золото и инвентарь">
+        <Section title="Золото и инвентарь" extra={canEdit ? undefined : <SortToggle />}>
           {canEdit ? (
             <InventoryEditor
               gold={gold}
@@ -726,7 +861,7 @@ export default function MobileCharacterSheet(props: Props) {
                 <p className="text-sm text-slate-500">Инвентарь пуст</p>
               ) : (
                 <ul className="space-y-1">
-                  {inventory.map((item) => (
+                  {sortByMode(inventory, sortMode).map((item) => (
                     <li key={item.id} className="text-sm text-slate-300">
                       <span className="font-semibold">{item.name}</span>
                       {item.qty > 1 && <span className="text-slate-500"> ×{item.qty}</span>}
@@ -739,9 +874,10 @@ export default function MobileCharacterSheet(props: Props) {
                 </ul>
               )}
               <p className="text-right text-sm text-slate-300">
-                Общий вес:{" "}
+                Вес базовый: <span className="font-bold text-amber-300">{carryingCapacity(stats.str)} фнт</span>
+                {" · "}текущий:{" "}
                 <span className="font-bold text-amber-300">
-                  {formatWeight(inventoryWeight(inventory, gold))}
+                  {formatWeight(currentWeight)}
                 </span>
               </p>
             </div>
@@ -817,6 +953,7 @@ export default function MobileCharacterSheet(props: Props) {
 
         {activeTab === "stats" && renderStatsTab()}
         {activeTab === "combat" && renderCombatTab()}
+        {activeTab === "abilities" && renderAbilitiesTab()}
         {activeTab === "spells" && renderSpellsTab()}
         {activeTab === "details" && renderDetailsTab()}
       </div>
@@ -880,6 +1017,7 @@ export default function MobileCharacterSheet(props: Props) {
 
         {activeTab === "stats" && renderStatsTab()}
         {activeTab === "combat" && renderCombatTab()}
+        {activeTab === "abilities" && renderAbilitiesTab()}
         {activeTab === "spells" && renderSpellsTab()}
         {activeTab === "details" && renderDetailsTab()}
       </div>

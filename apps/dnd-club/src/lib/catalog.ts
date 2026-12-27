@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { STANDARD_ITEMS } from "@/lib/dnd-items"
 import { STANDARD_SPELLS } from "@/lib/dnd-spells"
-import { DEFAULT_ITEM_CATEGORY, type CatalogItem, type CatalogSpell } from "@/lib/catalog-types"
+import { DEFAULT_ITEM_CATEGORY, type CatalogItem, type CatalogSpell, type CatalogAbility } from "@/lib/catalog-types"
 
 /**
  * Каталоги вещей и заклинаний живут в базе, чтобы суперадмин мог их править.
@@ -128,5 +128,57 @@ export async function getCatalogSpells(): Promise<CatalogSpell[]> {
   } catch (error) {
     console.error("Не удалось загрузить каталог заклинаний, использую статический", error)
     return staticSpells()
+  }
+}
+
+const STANDARD_ABILITIES: Omit<CatalogAbility, "id" | "updatedAt">[] = [
+  { name: "Второе дыхание", description: "Бонусным действием восстанавливаете 1d10 + уровень хитов (1 раз/отдых).", effectStat: "", effectValue: 0 },
+  { name: "Бдительность", description: "+5 к инициативе, нельзя быть застигнутым врасплох, пока вы в сознании.", effectStat: "initiative", effectValue: 5 },
+  { name: "Крепкий", description: "Максимум хитов увеличивается на уровень (и +1 за каждый следующий уровень).", effectStat: "maxHp", effectValue: 1 },
+  { name: "Увеличение характеристик", description: "+1 к выбранной характеристике (примените эффект вручную к нужной характеристике).", effectStat: "", effectValue: 0 },
+  { name: "Мастер доспехов (лёгкий)", description: "+1 к КД при ношении лёгкого доспеха.", effectStat: "ac", effectValue: 1 },
+  { name: "Мастер доспехов (средний)", description: "+1 к КД при ношении среднего доспеха.", effectStat: "ac", effectValue: 1 },
+  { name: "Мобильный", description: "Скорость увеличивается на 10 футов.", effectStat: "speed", effectValue: 10 },
+  { name: "Стойкий", description: "+1 к Телосложению (примените к ТЕЛ и при необходимости пересчитайте HP).", effectStat: "con", effectValue: 1 },
+]
+
+function staticAbilities(): CatalogAbility[] {
+  return STANDARD_ABILITIES.map((a, index) => ({
+    id: `default-ability-${index}`,
+    ...a,
+    updatedAt: "",
+  }))
+}
+
+async function seedAbilitiesIfEmpty() {
+  const count = await prisma.catalogAbility.count()
+  if (count > 0) return
+  await prisma.catalogAbility.createMany({
+    data: STANDARD_ABILITIES.map((a) => ({
+      name: a.name,
+      description: a.description,
+      effectStat: a.effectStat,
+      effectValue: a.effectValue,
+    })),
+    skipDuplicates: true,
+  })
+}
+
+/** Каталог умений. При недоступности БД отдаёт базовый список. */
+export async function getCatalogAbilities(): Promise<CatalogAbility[]> {
+  try {
+    await seedAbilitiesIfEmpty()
+    const rows = await prisma.catalogAbility.findMany({ orderBy: { name: "asc" } })
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      effectStat: row.effectStat,
+      effectValue: row.effectValue,
+      updatedAt: row.updatedAt.toISOString(),
+    }))
+  } catch (error) {
+    console.error("Не удалось загрузить каталог умений, использую базовый", error)
+    return staticAbilities()
   }
 }

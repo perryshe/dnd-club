@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft, BookOpen } from "lucide-react"
 import { auth } from "@/lib/auth"
-import { getCatalogItems, getCatalogSpells } from "@/lib/catalog"
+import { getCatalogAbilities, getCatalogItems, getCatalogSpells } from "@/lib/catalog"
 import CatalogAdmin from "@/components/catalog-admin"
 
 export default async function CatalogAdminPage() {
@@ -11,7 +11,11 @@ export default async function CatalogAdminPage() {
     redirect("/admin")
   }
 
-  const [items, spells] = await Promise.all([getCatalogItems(), getCatalogSpells()])
+  const [items, spells, abilities] = await Promise.all([
+    getCatalogItems(),
+    getCatalogSpells(),
+    getCatalogAbilities(),
+  ])
 
   return (
     <div className="min-h-screen bg-slate-900 text-white">
@@ -28,7 +32,7 @@ export default async function CatalogAdminPage() {
           <div>
             <h1 className="text-3xl font-bold">Каталоги D&amp;D</h1>
             <p className="mt-1 text-sm text-slate-400">
-              Вещи и заклинания, из которых игроки выбирают в листах героев.
+              Вещи, заклинания и навыки D&amp;D 5e, из которых игроки выбирают в листах героев.
               Изменения сразу попадают в каталог.
             </p>
           </div>
@@ -37,7 +41,7 @@ export default async function CatalogAdminPage() {
 
       <main className="container mx-auto max-w-6xl px-4 pb-16">
         <section className="rounded-xl border border-slate-700 bg-slate-800 p-4 sm:p-6">
-          <CatalogAdmin items={items} spells={spells} />
+          <CatalogAdmin items={items} spells={spells} abilities={abilities} />
         </section>
         <p className="mt-4 text-xs text-slate-500">
           Совет: у заклинания можно указать ссылку на полное описание — она появится

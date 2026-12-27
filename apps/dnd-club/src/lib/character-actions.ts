@@ -8,6 +8,7 @@ import { saveFile } from "./admin-actions"
 import { abilityModifier } from "@/lib/character-utils"
 import { normalizeInventory } from "@/lib/inventory"
 import { normalizeSpellEntries } from "@/lib/dnd-spells"
+import { normalizeAbilities } from "@/lib/character-abilities"
 
 function parseInventoryField(formData: FormData) {
   const raw = formData.get("inventory")
@@ -24,6 +25,19 @@ function parseSpellEntriesField(formData: FormData) {
   if (typeof raw !== "string" || !raw.trim()) return []
   try {
     return normalizeSpellEntries(JSON.parse(raw))
+  } catch {
+    return []
+  }
+}
+
+function parseCharacterAbilitiesField(formData: FormData) {
+  const raw = formData.get("characterAbilities")
+  if (typeof raw !== "string" || !raw.trim()) {
+    // Старые герои без поля сохраняют уже имеющиеся умения.
+    return null
+  }
+  try {
+    return normalizeAbilities(JSON.parse(raw))
   } catch {
     return []
   }
@@ -88,6 +102,7 @@ export async function createCharacter(slug: string, formData: FormData) {
     attacks: JSON.parse(attacksRaw),
     spells: JSON.parse(spellsRaw),
     spellEntries: parseSpellEntriesField(formData) as unknown as Prisma.InputJsonValue,
+    characterAbilities: (parseCharacterAbilitiesField(formData) ?? []) as unknown as Prisma.InputJsonValue,
     featuresAndTraits: getStr("featuresAndTraits"),
     personalityTraits: getStr("personalityTraits"),
     ideals: getStr("ideals"),
@@ -184,6 +199,8 @@ export async function updateCharacter(characterId: string, formData: FormData) {
     spellEntries: (formData.has("spellEntries")
       ? parseSpellEntriesField(formData)
       : normalizeSpellEntries((character.sheet as unknown as Record<string, unknown> | null)?.spellEntries)) as unknown as Prisma.InputJsonValue,
+    characterAbilities: (parseCharacterAbilitiesField(formData) ??
+      normalizeAbilities((character.sheet as unknown as Record<string, unknown> | null)?.characterAbilities)) as unknown as Prisma.InputJsonValue,
     featuresAndTraits: getStr("featuresAndTraits"),
     personalityTraits: getStr("personalityTraits"),
     ideals: getStr("ideals"),

@@ -8,8 +8,11 @@ import { generateBaseCharacter } from "@/lib/character-generator"
 import NumberField from "@/components/number-field"
 import InventoryEditor from "@/components/inventory-editor"
 import SpellEditor from "@/components/spell-editor"
-import { normalizeInventory, type InventoryItem } from "@/lib/inventory"
-import type { CatalogItem, CatalogSpell } from "@/lib/catalog-types"
+import AbilityEditor from "@/components/ability-editor"
+import { normalizeInventory, inventoryWeight, type InventoryItem } from "@/lib/inventory"
+import { carryingCapacity, effectiveSpeed, encumbranceStatus } from "@/lib/encumbrance"
+import { applyAbilityEffect, normalizeAbilities, type CharacterAbility } from "@/lib/character-abilities"
+import type { CatalogAbility, CatalogItem, CatalogSpell } from "@/lib/catalog-types"
 import {
   legacySpellsToEntries,
   normalizeSpellEntries,
@@ -67,6 +70,7 @@ type Props = {
   btnHoverClass?: string
   catalogItems?: CatalogItem[]
   catalogSpells?: CatalogSpell[]
+  catalogAbilities?: CatalogAbility[]
 }
 
 export default function CharacterForm({
@@ -77,6 +81,7 @@ export default function CharacterForm({
   btnHoverClass = "hover:bg-amber-700",
   catalogItems = [],
   catalogSpells = [],
+  catalogAbilities = [],
 }: Props) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
@@ -122,7 +127,11 @@ export default function CharacterForm({
   const [spellAttackBonus, setSpellAttackBonus] = useState(
     parseSheet(sheet, "spellAttackBonus", "")
   )
+  const [passivePerception, setPassivePerception] = useState(
+    parseSheet(sheet, "passivePerception", 10 + abilityModifier(abilityScores.wis))
+  )
   const [gold, setGold] = useState(character?.gold ?? 0)
+  const [xp, setXp] = useState(character?.experiencePoints ?? 0)
   const [notice, setNotice] = useState("")
   const formRef = useRef<HTMLFormElement>(null)
   const [inventory, setInventory] = useState<InventoryItem[]>(() => normalizeInventory(character?.inventory))
@@ -131,9 +140,48 @@ export default function CharacterForm({
     if (stored.length > 0) return stored
     return legacySpellsToEntries(sheet.spells)
   })
+  const [characterAbilities, setCharacterAbilities] = useState<CharacterAbility[]>(() =>
+    normalizeAbilities(sheet.characterAbilities),
+  )
 
   function updateAbility(name: string, value: number) {
     setAbilityScores((prev) => ({ ...prev, [name]: value }))
+  }
+
+  function updateAbilityEffectField(field: string, updater: (current: number) => number) {
+    switch (field) {
+      case "str":
+      case "dex":
+      case "con":
+      case "int":
+      case "wis":
+      case "cha":
+        setAbilityScores((prev) => ({ ...prev, [field]: updater(prev[field] ?? 10) }))
+        break
+      case "hp":
+        setHp((v) => updater(v))
+        break
+      case "maxHp":
+        setMaxHp((v) => updater(v))
+        break
+      case "ac":
+        setAc((v) => updater(v))
+        break
+      case "initiative":
+        setInitiative((v) => updater(v))
+        break
+      case "speed":
+        setSpeed((v) => updater(v))
+        break
+      case "proficiencyBonus":
+        setProficiencyBonus((v) => updater(v))
+        break
+    }
+  }
+
+  function handleApplyAbilityEffect(stat: string, value: number) {
+    applyAbilityEffect(stat, value, updateAbilityEffectField)
+    setNotice("Эффект навыка учтён в характеристиках — проверьте значения перед сохранением.")
   }
 
   function handleGenerate() {
@@ -195,6 +243,7 @@ export default function CharacterForm({
     formData.set("gold", String(gold))
     formData.set("inventory", JSON.stringify(inventory))
     formData.set("spellEntries", JSON.stringify(spellEntries))
+    formData.set("characterAbilities", JSON.stringify(characterAbilities))
 
     // Поддерживаем старый формат sheet.spells для совместимости отображения.
     const spells: Record<string, string[]> = {}
@@ -222,6 +271,9 @@ export default function CharacterForm({
 
   const labelClass = "text-sm text-slate-400 block mb-1"
   const sectionClass = "bg-slate-800/50 rounded-xl p-6"
+  const currentWeight = inventoryWeight(inventory, gold)
+  const encumbrance = encumbranceStatus(abilityScores.str, currentWeight)
+  const moveSpeed = effectiveSpeed(speed, abilityScores.str, currentWeight)
 
   return (
       <form ref={formRef} onSubmit={handleSubmit} encType="multipart/form-data" className="space-y-8">
@@ -261,7 +313,7 @@ export default function CharacterForm({
           </div>
           <div>
             <label className={labelClass}>Уровень</label>
-            <input name="level" type="number" min={1} value={level} onChange={(e) => setLevel(Number(e.target.value) || 1)} className={inputClass} />
+            <NumberField name="level" min={1} max={20} value={level} onValueChange={setLevel} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Архетип / Предыстория</label>
@@ -273,11 +325,26 @@ export default function CharacterForm({
           </div>
           <div>
             <label className={labelClass}>Опыт (XP)</label>
-            <input name="experiencePoints" type="number" min={0} defaultValue={character?.experiencePoints ?? 0} className={inputClass} />
+            <NumberField name="experiencePoints" min={0} value={xp} onValueChange={setXp} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Аватар</label>
             <input name="avatar" type="file" accept="image/*" className="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white file:text-sm file:cursor-pointer hover:file:bg-slate-600" />
+          </div>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3 rounded-lg border border-slate-700/70 bg-slate-900/50 p-3 text-sm">
+          <div>
+            <span className="text-xs text-slate-400 block">Вес базовый (грузоподъёмность)</span>
+            <span className="font-bold text-amber-300">{carryingCapacity(abilityScores.str)} фнт</span>
+          </div>
+          <div>
+            <span className="text-xs text-slate-400 block">Вес текущий (вещи + золото)</span>
+            <span className="font-bold text-amber-300">{currentWeight} фнт</span>
+          </div>
+          <div>
+            <span className="text-xs text-slate-400 block">Передвижение</span>
+            <span className="font-bold text-slate-100">{moveSpeed} фт</span>
+            <span className="ml-2 text-xs text-slate-400">({encumbrance.label})</span>
           </div>
         </div>
       </div>
@@ -310,27 +377,27 @@ export default function CharacterForm({
         <div className="grid md:grid-cols-4 gap-4">
           <div>
             <label className={labelClass}>HP (текущие)</label>
-            <input name="hp" type="number" min={1} value={hp} onChange={(e) => setHp(Number(e.target.value) || 0)} className={inputClass} />
+            <NumberField name="hp" min={0} value={hp} onValueChange={setHp} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Макс. HP</label>
-            <input name="maxHp" type="number" min={1} value={maxHp} onChange={(e) => setMaxHp(Number(e.target.value) || 1)} className={inputClass} />
+            <NumberField name="maxHp" min={1} value={maxHp} onValueChange={setMaxHp} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Врем. HP</label>
-            <input name="tempHp" type="number" min={0} value={tempHp} onChange={(e) => setTempHp(Number(e.target.value) || 0)} className={inputClass} />
+            <NumberField name="tempHp" min={0} value={tempHp} onValueChange={setTempHp} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>КД (Класс брони)</label>
-            <input name="ac" type="number" min={1} value={ac} onChange={(e) => setAc(Number(e.target.value) || 1)} className={inputClass} />
+            <NumberField name="ac" min={1} value={ac} onValueChange={setAc} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Инициатива</label>
-            <input name="initiative" type="number" value={initiative} onChange={(e) => setInitiative(Number(e.target.value) || 0)} className={inputClass} />
+            <NumberField name="initiative" allowNegative value={initiative} onValueChange={setInitiative} className={inputClass} />
           </div>
           <div>
-            <label className={labelClass}>Скорость</label>
-            <input name="speed" type="number" min={0} value={speed} onChange={(e) => setSpeed(Number(e.target.value) || 0)} className={inputClass} />
+            <label className={labelClass}>Скорость (базовая)</label>
+            <NumberField name="speed" min={0} value={speed} onValueChange={setSpeed} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Бонус мастерства</label>
@@ -356,7 +423,7 @@ export default function CharacterForm({
           </div>
           <div>
             <label className={labelClass}>Кол-во костей хитов</label>
-            <input name="hitDiceTotal" type="number" min={1} value={hitDiceTotal} onChange={(e) => setHitDiceTotal(Number(e.target.value) || 1)} className={inputClass} />
+            <NumberField name="hitDiceTotal" min={1} max={20} value={hitDiceTotal} onValueChange={setHitDiceTotal} className={inputClass} />
           </div>
         </div>
       </div>
@@ -407,10 +474,11 @@ export default function CharacterForm({
         </div>
         <div className="mt-4">
           <label className={labelClass}>Пассивная Внимательность</label>
-          <input
+          <NumberField
             name="passivePerception"
-            type="number"
-            defaultValue={parseSheet(sheet, "passivePerception", 10 + abilityModifier(abilityScores.wis))}
+            min={0}
+            value={passivePerception}
+            onValueChange={setPassivePerception}
             className="w-32 px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none"
           />
         </div>
@@ -438,6 +506,16 @@ export default function CharacterForm({
             ))}
           </div>
         </div>
+      </div>
+
+      <div className={sectionClass}>
+        <h2 className="text-lg font-bold mb-4 text-amber-400">Навыки и умения (D&amp;D 5e)</h2>
+        <AbilityEditor
+          abilities={characterAbilities}
+          onChange={setCharacterAbilities}
+          onApplyEffect={handleApplyAbilityEffect}
+          catalogAbilities={catalogAbilities}
+        />
       </div>
 
       <div className={sectionClass}>
@@ -517,7 +595,7 @@ export default function CharacterForm({
           </div>
           <div>
             <label className={labelClass}>Сл спасброска</label>
-            <input name="spellSaveDc" type="number" value={spellSaveDc} onChange={(e) => setSpellSaveDc(Number(e.target.value) || 0)} className={inputClass} />
+            <NumberField name="spellSaveDc" min={0} value={spellSaveDc} onValueChange={setSpellSaveDc} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Бонус атаки</label>

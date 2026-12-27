@@ -40,6 +40,7 @@ model User {
   reviewedReports SessionReport[] @relation("reportReviewer")
   xpEvents        XpEvent[] @relation("xpCreator")
   tableMessages   TableMessage[]
+  actionLogs      ActionLog[]
 
   @@map("users")
 }
@@ -447,4 +448,36 @@ model SiteVisit {
   @@unique([visitorId, day])
   @@index([day])
   @@map("site_visits")
+}
+
+// Каталог умений/навыков D&D 5e (фичи, черты, особенности).
+model CatalogAbility {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String   @default("")
+  /// Характеристика, которую меняет при добавлении (пусто = не меняет).
+  effectStat  String   @default("") @map("effect_stat")
+  /// Значение эффекта (может быть отрицательным).
+  effectValue Int      @default(0) @map("effect_value")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("catalog_abilities")
+}
+
+// Лог действий зарегистрированных пользователей (виден суперадмину).
+model ActionLog {
+  id        String   @id @default(cuid())
+  userId    String?  @map("user_id")
+  userName  String   @default("") @map("user_name")
+  action    String
+  target    String   @default("")
+  details   String   @default("")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId])
+  @@map("action_logs")
 }

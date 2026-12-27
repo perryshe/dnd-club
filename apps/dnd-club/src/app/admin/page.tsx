@@ -79,6 +79,12 @@ export default async function AdminPage() {
                 📚 Каталоги D&amp;D
               </Link>
               <Link
+                href="/admin/logs"
+                className="rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-4 py-2 text-sm text-cyan-200 transition hover:border-cyan-500 hover:text-cyan-100"
+              >
+                📜 Лог действий
+              </Link>
+              <Link
                 href="/table"
                 className="rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-4 py-2 text-sm text-cyan-200 transition hover:border-cyan-500 hover:text-cyan-100"
               >
@@ -95,7 +101,7 @@ export default async function AdminPage() {
             <div>
               <h2 className="text-lg font-bold text-amber-200">Каталоги D&amp;D</h2>
               <p className="text-xs text-amber-200/60">
-                Редактор вещей и заклинаний, из которых выбирают игроки в листах героев.
+                Редактор вещей, заклинаний и навыков D&amp;D 5e, из которых выбирают игроки в листах героев.
               </p>
             </div>
             <Link

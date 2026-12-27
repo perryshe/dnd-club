@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import CharacterForm from "@/components/character-form"
-import { getCatalogItems, getCatalogSpells } from "@/lib/catalog"
+import { getCatalogAbilities, getCatalogItems, getCatalogSpells } from "@/lib/catalog"
 
 export default async function EditCharacterPage({
   params,
@@ -26,9 +26,10 @@ export default async function EditCharacterPage({
   const isAdmin = session.user.role === "admin" || session.user.role === "sadmin"
   if (!isOwner && !isAdmin) redirect(`/${character.campaign.slug}`)
 
-  const [catalogItems, catalogSpells] = await Promise.all([
+  const [catalogItems, catalogSpells, catalogAbilities] = await Promise.all([
     getCatalogItems(),
     getCatalogSpells(),
+    getCatalogAbilities(),
   ])
 
   return (
@@ -52,6 +53,7 @@ export default async function EditCharacterPage({
             character={safeCharacter}
             catalogItems={catalogItems}
             catalogSpells={catalogSpells}
+            catalogAbilities={catalogAbilities}
             inputClass="w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-purple-500 outline-none"
             btnClass="bg-purple-600"
             btnHoverClass="hover:bg-purple-700"

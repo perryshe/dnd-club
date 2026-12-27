@@ -9,7 +9,7 @@ import { copyCharacterToCampaign } from "@/lib/oneshot-actions"
 import MobileCharacterSheet from "@/components/character-sheet-mobile"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
-import { getCatalogItems, getCatalogSpells } from "@/lib/catalog"
+import { getCatalogAbilities, getCatalogItems, getCatalogSpells } from "@/lib/catalog"
 
 export default async function CharacterSheet({
   characterId,
@@ -36,9 +36,10 @@ export default async function CharacterSheet({
   const headersList = await headers()
   const ua = headersList.get("user-agent") || ""
   const isMobile = /mobile|android|iphone|ipad|ipod|webos|blackberry|iemobile|opera mini/i.test(ua)
-  const [catalogItems, catalogSpells] = await Promise.all([
+  const [catalogItems, catalogSpells, catalogAbilities] = await Promise.all([
     getCatalogItems(),
     getCatalogSpells(),
+    getCatalogAbilities(),
   ])
   const isAdmin = !!session && (session.user.role === "admin" || session.user.role === "sadmin")
   const isOwner = session?.user?.id === character.userId
@@ -55,6 +56,7 @@ export default async function CharacterSheet({
         heroStars={heroStars}
         catalogItems={catalogItems}
         catalogSpells={catalogSpells}
+        catalogAbilities={catalogAbilities}
       />
     )
   }
@@ -227,6 +229,7 @@ export default async function CharacterSheet({
           heroStars={heroStars}
           catalogItems={catalogItems}
           catalogSpells={catalogSpells}
+          catalogAbilities={catalogAbilities}
           variant="desktop"
         />
       </main>
