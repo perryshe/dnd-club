@@ -2,8 +2,8 @@
 export function actionLogKey(secret: string): string {
   const bytes = new TextEncoder().encode("d21-action-log:" + secret)
   let h = 2166136261
-  for (const b of bytes) {
-    h ^= b
+  for (let i = 0; i < bytes.length; i++) {
+    h ^= bytes[i]
     h = Math.imul(h, 16777619)
   }
   return (h >>> 0).toString(16)

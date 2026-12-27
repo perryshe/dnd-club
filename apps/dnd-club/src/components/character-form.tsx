@@ -108,16 +108,16 @@ export default function CharacterForm({
   const [attacks, setAttacks] = useState<{ name: string; atkBonus: string; damage: string; type: string }[]>(
     parseSheet(sheet, "attacks", [])
   )
-  const [proficiencyBonus, setProficiencyBonus] = useState(character?.proficiencyBonus ?? 2)
+  const [proficiencyBonus, setProficiencyBonus] = useState<number>(character?.proficiencyBonus ?? 2)
   const [level, setLevel] = useState(character?.level ?? 1)
-  const [hp, setHp] = useState(character?.hp ?? 10)
-  const [maxHp, setMaxHp] = useState(character?.maxHp ?? 10)
+  const [hp, setHp] = useState<number>(character?.hp ?? 10)
+  const [maxHp, setMaxHp] = useState<number>(character?.maxHp ?? 10)
   const [tempHp, setTempHp] = useState(character?.tempHp ?? 0)
-  const [ac, setAc] = useState(character?.ac ?? 10)
-  const [initiative, setInitiative] = useState(
+  const [ac, setAc] = useState<number>(character?.ac ?? 10)
+  const [initiative, setInitiative] = useState<number>(
     character?.initiative || abilityModifier(stats.dex ?? 10)
   )
-  const [speed, setSpeed] = useState(character?.speed ?? 30)
+  const [speed, setSpeed] = useState<number>(character?.speed ?? 30)
   const [hitDice, setHitDice] = useState(character?.hitDice ?? "d10")
   const [hitDiceTotal, setHitDiceTotal] = useState(character?.hitDiceTotal ?? 1)
   const [spellcastingAbility, setSpellcastingAbility] = useState(
