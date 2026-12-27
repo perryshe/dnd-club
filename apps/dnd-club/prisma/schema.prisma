@@ -435,3 +435,16 @@ model CatalogSpell {
   @@map("catalog_spells")
 }
 
+
+
+// Уникальные посещения сайта (1 запись = 1 браузер в 1 день UTC).
+model SiteVisit {
+  id        String   @id @default(cuid())
+  visitorId String   @map("visitor_id")
+  day       String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([visitorId, day])
+  @@index([day])
+  @@map("site_visits")
+}

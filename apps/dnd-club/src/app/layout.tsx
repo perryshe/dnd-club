@@ -6,6 +6,7 @@ import "./globals.css"
 import Link from "next/link"
 import SignOutButton from "@/components/signout-button"
 import OnlineIndicator, { type OnlineUser } from "@/components/online-indicator"
+import VisitTracker from "@/components/visit-tracker"
 import ClubNav from "club-nav"
 import { Cpu } from "lucide-react"
 
@@ -57,6 +58,20 @@ export default async function RootLayout({
     } catch {}
   }
 
+  let visitStats: { total: number; today: number } | null = null
+  if (canSeeExam) {
+    try {
+      const day = new Date().toISOString().slice(0, 10)
+      const [total, today] = await Promise.all([
+        prisma.siteVisit.count(),
+        prisma.siteVisit.count({ where: { day } }),
+      ])
+      visitStats = { total, today }
+    } catch {
+      // Таблица site_visits может ещё не существовать до db push.
+    }
+  }
+
   const navActions = session?.user ? (
     <>
       <OnlineIndicator users={onlineUsers} />
@@ -79,6 +94,7 @@ export default async function RootLayout({
     <html lang="ru">
       <body className="antialiased min-h-screen flex flex-col">
         <SessionProvider session={session}>
+          <VisitTracker />
           <ClubNav
             active="d21"
             dndClubUrl={process.env.NEXT_PUBLIC_DND_CLUB_URL ?? "/"}
@@ -91,12 +107,17 @@ export default async function RootLayout({
           />
           <main className="flex-1">{children}</main>
           <footer className="border-t border-slate-800/40 bg-slate-950/50">
-            <div className="container mx-auto px-4 h-10 flex items-center justify-between">
+            <div className="container mx-auto px-4 h-10 flex items-center justify-between gap-4">
               <div className="flex items-center gap-2 text-slate-600">
                 <Cpu size={12} />
-                <span className="text-[10px] font-mono tracking-[0.25em] uppercase">v{appVersion} — d21 network</span>
+                <span className="text-[10px] font-mono tracking-[0.25em] uppercase">v{appVersion} - d21 network</span>
                 <span className="text-[8px] text-slate-700 font-mono">system online</span>
               </div>
+              {visitStats && (
+                <div className="text-[10px] font-mono text-slate-500" title="Уникальные посетители (браузер/день, UTC)">
+                  visits: {visitStats.total} <span className="text-slate-700">/ today {visitStats.today}</span>
+                </div>
+              )}
             </div>
           </footer>
         </SessionProvider>
