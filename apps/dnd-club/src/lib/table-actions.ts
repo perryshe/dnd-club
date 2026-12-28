@@ -6,8 +6,9 @@ import { saveFile } from "@/lib/admin-actions"
 import { revalidatePath } from "next/cache"
 import type { Character } from "@prisma/client"
 import { canOpenTablePlay } from "@/lib/table-access"
+import { applyDiceToMessage, formatDiceLine, rollDiceExpression } from "@/lib/table-dice"
 import { cellKey, findPath, parseTerrain, parseTrail } from "@/lib/table-pathfinding"
-import { DEFAULT_TABLE_LAYOUT } from "@/lib/table-types"
+import { DEFAULT_TABLE_LAYOUT, TABLE_ID } from "@/lib/table-types"
 import type {
   EnemyInfo,
   MarkData,
@@ -53,10 +54,46 @@ function toNumber(value: FormDataEntryValue | null, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback
 }
 
-function revalidateTable() {
+/** Бампит updatedAt стола (триггер автообновления у всех) и инвалидирует кэш страниц. */
+async function revalidateTable(tableId: string = TABLE_ID) {
+  try {
+    await prisma.gameTable.updateMany({ where: { id: tableId }, data: { updatedAt: new Date() } })
+  } catch {
+    /* стол может быть ещё не создан */
+  }
   revalidatePath("/table")
   revalidatePath("/table/play")
   revalidatePath("/admin/enemies")
+}
+
+/** Лёгкая проверка актуальности стола: клиенты подтягивают полное состояние только при смене ревизии. */
+export async function getTableRevision(tableId: string = TABLE_ID) {
+  await requireTableViewer()
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId }, select: { updatedAt: true } })
+  return { revision: table?.updatedAt.toISOString() ?? "" }
+}
+
+type TurnTokenLike = { id: string; initiative: number; isEnemy: boolean; name: string }
+
+/** Очередь хода: убывание инициативы, при равенстве герои раньше врагов, затем по имени. */
+function sortTurnTokens<T extends TurnTokenLike>(tokens: T[]): T[] {
+  return [...tokens].sort((a, b) => {
+    if (b.initiative !== a.initiative) return b.initiative - a.initiative
+    if (a.isEnemy !== b.isEnemy) return a.isEnemy ? 1 : -1
+    return a.name.localeCompare(b.name, "ru") || a.id.localeCompare(b.id)
+  })
+}
+
+function modulo(value: number, length: number): number {
+  if (length <= 0) return 0
+  return ((value % length) + length) % length
+}
+
+async function resetTokenTurn(tokenId: string) {
+  await prisma.gameToken.update({
+    where: { id: tokenId },
+    data: { movedFeet: 0, dashUsed: false, actionUsed: false, bonusUsed: false, trail: [] },
+  })
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -200,6 +237,11 @@ async function loadState(tableId: string, forMaster: boolean) {
           y: point.y,
         }),
       ),
+    turnIndex: table.turnIndex,
+    round: table.round,
+    turnOrder: [],
+    activeTokenId: null,
+    revision: table.updatedAt.toISOString(),
   }
 
   const tokens: TokenData[] = tokenRows.map((token) => {
@@ -221,9 +263,16 @@ async function loadState(tableId: string, forMaster: boolean) {
       isEnemy: token.isEnemy,
       revealLevel: token.revealLevel,
       trail: parseTrail(token.trail),
+      initiative: token.initiative,
       enemy: enemy ? (forMaster ? enemy : maskEnemyForPlayer(enemy, token.revealLevel)) : null,
     }
   })
+
+  const turnOrder = sortTurnTokens(tokens).map((token) => token.id)
+  tableData.turnOrder = turnOrder
+  const normalizedIndex = modulo(table.turnIndex, turnOrder.length)
+  tableData.turnIndex = normalizedIndex
+  tableData.activeTokenId = turnOrder[normalizedIndex] ?? null
 
   return {
     table: tableData,
@@ -265,7 +314,29 @@ export async function getPlayTableState(tableId: string) {
 type PlacementOptions = { x?: number; y?: number; random?: boolean; excludeTokenId?: string }
 type PlacementResult = { ok: true; x: number; y: number } | { ok: false; message: string }
 
-/** Выбирает клетку для выставления: явный выбор мастера, случайная клетка или точка спавна. */
+function shuffle<T>(items: T[]): T[] {
+  const result = [...items]
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[result[i], result[j]] = [result[j], result[i]]
+  }
+  return result
+}
+
+/** Клетки вокруг точки спавна: сама точка + кольцо на 1 клетку (затем при необходимости кольцо 2). */
+function cellsAroundSpawn(point: { x: number; y: number }, cols: number, rows: number, radius = 1) {
+  const cells: { x: number; y: number }[] = []
+  for (let dy = -radius; dy <= radius; dy += 1) {
+    for (let dx = -radius; dx <= radius; dx += 1) {
+      const x = point.x + dx
+      const y = point.y + dy
+      if (x >= 0 && y >= 0 && x < cols && y < rows && (dx !== 0 || dy !== 0)) cells.push({ x, y })
+    }
+  }
+  return shuffle(cells)
+}
+
+/** Выбирает клетку: явный выбор мастера, случайная точка своих спавнов + соседние клетки или свободная клетка. */
 async function placementCell(
   table: { id: string; cols: number; rows: number; terrain: unknown },
   kind: SpawnKind,
@@ -298,41 +369,68 @@ async function placementCell(
   }
 
   const spawnRows = await prisma.gameSpawnPoint.findMany({ where: { tableId: table.id, kind } })
-  const validSpawns = spawnRows.filter((point) => isFree(point.x, point.y))
+  const spawns = options.random
+    ? shuffle(spawnRows)
+    : spawnRows.length > 0
+      ? [...spawnRows.slice(tokens.length % spawnRows.length), ...spawnRows.slice(0, tokens.length % spawnRows.length)]
+      : []
 
-  if (options.random) {
-    if (validSpawns.length > 0) {
-      const pick = validSpawns[Math.floor(Math.random() * validSpawns.length)]
-      return { ok: true, x: pick.x, y: pick.y }
-    }
-    const free: { x: number; y: number }[] = []
-    for (let y = 0; y < table.rows; y += 1) {
-      for (let x = 0; x < table.cols; x += 1) {
-        if (isFree(x, y)) free.push({ x, y })
+  // Сначала сама точка спавна, затем случайные соседние клетки вокруг неё (радиус 1 и 2).
+  for (const radius of [1, 2]) {
+    for (const point of spawns) {
+      if (isFree(point.x, point.y)) return { ok: true, x: point.x, y: point.y }
+      for (const cell of cellsAroundSpawn(point, table.cols, table.rows, radius)) {
+        if (isFree(cell.x, cell.y)) return { ok: true, x: cell.x, y: cell.y }
       }
     }
-    if (free.length === 0) return { ok: false, message: "На столе нет свободных клеток." }
-    const pick = free[Math.floor(Math.random() * free.length)]
-    return { ok: true, x: pick.x, y: pick.y }
   }
 
-  if (validSpawns.length > 0) {
-    const start = tokens.length % validSpawns.length
-    for (let offset = 0; offset < validSpawns.length; offset += 1) {
-      const pick = validSpawns[(start + offset) % validSpawns.length]
-      if (isFree(pick.x, pick.y)) return { ok: true, x: pick.x, y: pick.y }
+  const free: { x: number; y: number }[] = []
+  for (let y = 0; y < table.rows; y += 1) {
+    for (let x = 0; x < table.cols; x += 1) {
+      if (isFree(x, y)) free.push({ x, y })
     }
   }
+  if (free.length === 0) return { ok: false, message: "На столе нет свободных клеток." }
+  const pick = options.random
+    ? free[Math.floor(Math.random() * free.length)]
+    : free[modulo(tokens.length, free.length)]
+  return { ok: true, x: pick.x, y: pick.y }
+}
 
-  const total = Math.max(1, table.cols * table.rows)
-  const start = tokens.length % total
-  for (let offset = 0; offset < total; offset += 1) {
-    const cell = (start + offset) % total
-    const x = cell % table.cols
-    const y = Math.floor(cell / table.cols)
-    if (isFree(x, y)) return { ok: true, x, y }
+/** Расставляет всех героев или всех врагов вокруг их случайных точек спавна (и на самих точках). */
+export async function spawnAllAtPoints(
+  tableId: string,
+  kind: SpawnKind,
+): Promise<{ ok: boolean; message: string; placed: number }> {
+  await requireSAdmin()
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
+  if (!table) return { ok: false, message: "Стол не найден", placed: 0 }
+  const tokens = await prisma.gameToken.findMany({
+    where: { tableId, isEnemy: kind === "enemy" },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true },
+  })
+  if (tokens.length === 0) {
+    return { ok: false, message: kind === "hero" ? "На столе нет героев" : "На столе нет врагов", placed: 0 }
   }
-  return { ok: false, message: "На столе нет свободных клеток." }
+  let placed = 0
+  for (const token of tokens) {
+    const cell = await placementCell(table, kind, { random: true, excludeTokenId: token.id })
+    if (!cell.ok) continue
+    await prisma.gameToken.update({
+      where: { id: token.id },
+      data: { x: cell.x, y: cell.y, movedFeet: 0, dashUsed: false, actionUsed: false, bonusUsed: false, trail: [] },
+    })
+    placed += 1
+  }
+  await revalidateTable(tableId)
+  const label = kind === "hero" ? "герои" : "враги"
+  return {
+    ok: placed > 0,
+    message: placed > 0 ? `${label} выставлены вокруг своих точек спавна (${placed} из ${tokens.length}).` : "Свободных клеток нет.",
+    placed,
+  }
 }
 
 export async function saveTableMap(tableId: string, formData: FormData) {
@@ -341,7 +439,7 @@ export async function saveTableMap(tableId: string, formData: FormData) {
   if (!file || !file.size) throw new Error("Выберите изображение карты")
   const url = await saveFile(file)
   await prisma.gameTable.update({ where: { id: tableId }, data: { mapUrl: url } })
-  revalidateTable()
+  await revalidateTable()
 }
 
 export async function saveTableSettings(tableId: string, formData: FormData) {
@@ -362,7 +460,7 @@ export async function saveTableSettings(tableId: string, formData: FormData) {
       cellSize: clamp(toNumber(formData.get("cellSize"), table.cellSize), 24, 96),
     },
   })
-  revalidateTable()
+  await revalidateTable()
 }
 
 /** Зарисовка клеток карты мастером: передаёт список изменений (null = стереть). */
@@ -385,7 +483,7 @@ export async function paintTableCells(
     else if (VALID_TERRAIN.has(update.terrain)) terrain[key] = update.terrain
   }
   await prisma.gameTable.update({ where: { id: tableId }, data: { terrain } })
-  revalidateTable()
+  await revalidateTable()
 }
 
 /** Очистить раскраску cells (все или только выбранный тип местности). */
@@ -402,7 +500,7 @@ export async function clearTableTerrain(tableId: string, kind?: TerrainKind | "a
     }
     await prisma.gameTable.update({ where: { id: tableId }, data: { terrain } })
   }
-  revalidateTable()
+  await revalidateTable()
 }
 
 /** Очистить элементы стола одного типа одним кликом. */
@@ -435,14 +533,14 @@ export async function clearTableElements(
       await prisma.gameSpawnPoint.deleteMany({ where: { tableId } })
       break
   }
-  revalidateTable()
+  await revalidateTable()
 }
 
 /** Сбросить стол к базовым размерам 21×16, клетка 48px, масштаб 1×. */
 export async function resetTableLayout(tableId: string) {
   await requireSAdmin()
   await prisma.gameTable.update({ where: { id: tableId }, data: DEFAULT_TABLE_LAYOUT })
-  revalidateTable()
+  await revalidateTable()
 }
 
 /** Мастер ставит или убирает точку спавна героев / врагов на клетке. */
@@ -466,7 +564,7 @@ export async function toggleSpawnPoint(tableId: string, kind: SpawnKind, x: numb
     if (count >= 40) return
     await prisma.gameSpawnPoint.create({ data: { tableId, kind, x: safeX, y: safeY } })
   }
-  revalidateTable()
+  await revalidateTable()
 }
 
 export async function loadCampaign(tableId: string, campaignId: string, random = false) {
@@ -507,7 +605,7 @@ export async function loadCampaign(tableId: string, campaignId: string, random =
     index += 1
   }
 
-  revalidateTable()
+  await revalidateTable()
 }
 
 /** Выставляет героя на выбранную мастером клетку, случайно или на точку спавна. */
@@ -547,7 +645,7 @@ export async function addHeroToken(
       speed: character.speed > 0 ? character.speed : 30,
     },
   })
-  revalidateTable()
+  await revalidateTable()
   return { ok: true, message: `${character.name}: клетка ${cell.x + 1}:${cell.y + 1}.` }
 }
 
@@ -587,7 +685,7 @@ export async function addEnemyToken(
       },
     })
   }
-  revalidateTable()
+  await revalidateTable()
   return { ok: true, message: `${enemy.name}: клетка ${cell.x + 1}:${cell.y + 1}.` }
 }
 
@@ -600,7 +698,7 @@ export async function setEnemyReveal(tokenId: string, level: number) {
     where: { id: tokenId },
     data: { revealLevel: safeLevel },
   })
-  revalidateTable()
+  await revalidateTable()
 }
 
 /** Мастер меняет текущие хиты врага прямо с карты. */
@@ -613,13 +711,13 @@ export async function setEnemyHp(tokenId: string, hp: number) {
   if (!token?.isEnemy || !token.character) throw new Error("Враг не найден")
   const safeHp = clamp(hp, 0, Math.max(token.character.maxHp, 9999))
   await prisma.character.update({ where: { id: token.character.id }, data: { hp: safeHp } })
-  revalidateTable()
+  await revalidateTable()
 }
 
 export async function removeToken(tokenId: string) {
   await requireSAdmin()
   await prisma.gameToken.delete({ where: { id: tokenId } })
-  revalidateTable()
+  await revalidateTable()
 }
 
 type MoveResult = {
@@ -629,7 +727,12 @@ type MoveResult = {
   traps?: number
 }
 
-async function performMove(tokenId: string, targetX: number, targetY: number): Promise<MoveResult> {
+async function performMove(
+  tokenId: string,
+  targetX: number,
+  targetY: number,
+  allowAnyTurn = false,
+): Promise<MoveResult> {
   const token = await prisma.gameToken.findUnique({
     where: { id: tokenId },
     include: { character: true },
@@ -637,6 +740,11 @@ async function performMove(tokenId: string, targetX: number, targetY: number): P
   if (!token) return { ok: false, message: "Токен не найден" }
   const table = await prisma.gameTable.findUnique({ where: { id: token.tableId } })
   if (!table) return { ok: false, message: "Стол не найден" }
+
+  if (!allowAnyTurn) {
+    const turnBlock = await checkActiveTurn(table.id, table.turnIndex, token.id)
+    if (turnBlock) return { ok: false, message: turnBlock }
+  }
 
   const x = clamp(targetX, 0, table.cols - 1)
   const y = clamp(targetY, 0, table.rows - 1)
@@ -676,7 +784,7 @@ async function performMove(tokenId: string, targetX: number, targetY: number): P
       data: { x, y, movedFeet: newUsed, trail },
     })
     await applyTrap()
-    revalidateTable()
+    await revalidateTable()
     return {
       ok: true,
       message: `${token.name}: ${cells} кл. (${cost} фт). Осталось ${budget - newUsed} фт.${trapNote}`,
@@ -697,7 +805,7 @@ async function performMove(tokenId: string, targetX: number, targetY: number): P
       data: { x, y, movedFeet: newUsed, dashUsed: true, actionUsed: true, trail },
     })
     await applyTrap()
-    revalidateTable()
+    await revalidateTable()
     return {
       ok: true,
       message: `${token.name}: ${cells} кл. (${cost} фт). Пришлось использовать рывок — действие потрачено, осталось ${maxBudget - newUsed} фт.${trapNote}`,
@@ -712,9 +820,25 @@ async function performMove(tokenId: string, targetX: number, targetY: number): P
   }
 }
 
+/** Проверяет, разрешён ли игроку ход в текущей очереди инициативы. */
+async function checkActiveTurn(tableId: string, turnIndex: number, tokenId: string): Promise<string | null> {
+  const tokens = await prisma.gameToken.findMany({
+    where: { tableId },
+    select: { id: true, initiative: true, isEnemy: true, name: true },
+  })
+  if (tokens.length === 0) return null
+  // Очередь включается, как только брошена инициатива или мастер явно сдвинул ход.
+  if (!tokens.some((token) => token.initiative !== 0) && turnIndex === 0) return null
+  const order = sortTurnTokens(tokens).map((token) => token.id)
+  const activeId = order[modulo(turnIndex, order.length)]
+  if (!activeId || activeId === tokenId) return null
+  const active = tokens.find((token) => token.id === activeId)
+  return `Сейчас ход: ${active?.name ?? "другой участник"}. Дождитесь своей очереди или попросите мастера передать ход.`
+}
+
 export async function moveToken(tokenId: string, targetX: number, targetY: number): Promise<MoveResult> {
   await requireSAdmin()
-  return performMove(tokenId, targetX, targetY)
+  return performMove(tokenId, targetX, targetY, true)
 }
 
 /** Игрок двигает только токен своего персонажа. */
@@ -730,7 +854,7 @@ export async function moveOwnToken(tokenId: string, targetX: number, targetY: nu
   if (!token || token.isEnemy || !token.character || token.character.userId !== session.user.id) {
     return { ok: false, message: "Вы можете двигать только своего героя" }
   }
-  return performMove(tokenId, targetX, targetY)
+  return performMove(tokenId, targetX, targetY, false)
 }
 
 export async function toggleDash(tokenId: string): Promise<MoveResult> {
@@ -749,6 +873,14 @@ export async function toggleDash(tokenId: string): Promise<MoveResult> {
     !!token.character &&
     token.character.userId === session.user.id
   if (!isMaster && !isOwnHero) return { ok: false, message: "Нет доступа к этому токену" }
+  if (!isMaster) {
+    const table = await prisma.gameTable.findUnique({
+      where: { id: token.tableId },
+      select: { turnIndex: true },
+    })
+    const turnBlock = table ? await checkActiveTurn(token.tableId, table.turnIndex, token.id) : null
+    if (turnBlock) return { ok: false, message: turnBlock }
+  }
 
   if (!token.dashUsed) {
     if (token.actionUsed) {
@@ -758,7 +890,7 @@ export async function toggleDash(tokenId: string): Promise<MoveResult> {
       where: { id: token.id },
       data: { dashUsed: true, actionUsed: true },
     })
-    revalidateTable()
+    await revalidateTable()
     return { ok: true, message: `${token.name} объявляет рывок.` }
   }
 
@@ -767,17 +899,191 @@ export async function toggleDash(tokenId: string): Promise<MoveResult> {
     where: { id: token.id },
     data: { dashUsed: false, actionUsed: false, movedFeet: Math.min(token.movedFeet, speed) },
   })
-  revalidateTable()
+  await revalidateTable()
   return { ok: true, message: `${token.name} больше не рывком.` }
 }
 
-export async function resetTurn(tableId: string) {
+export async function resetTurn(tableId: string = TABLE_ID) {
   await requireSAdmin()
   await prisma.gameToken.updateMany({
     where: { tableId },
     data: { movedFeet: 0, dashUsed: false, actionUsed: false, bonusUsed: false, trail: [] },
   })
-  revalidateTable()
+  await revalidateTable(tableId)
+}
+
+/** Задаёт итог инициативы токену (бросок d20 + бонус персонажа либо вручную мастером). */
+export async function setTokenInitiative(tokenId: string, initiative: number) {
+  const session = await requireTableViewer()
+  const token = await prisma.gameToken.findUnique({ where: { id: tokenId } })
+  if (!token) throw new Error("Токен не найден")
+  if (session.user.role !== "sadmin") {
+    const character = await prisma.character.findUnique({
+      where: { id: token.characterId ?? "" },
+      select: { userId: true },
+    })
+    if (!character || character.userId !== session.user.id || token.isEnemy) {
+      throw new Error("Инициативу врагов и чужих героев ставит мастер")
+    }
+  }
+  const value = clamp(initiative, -99, 99)
+  await prisma.gameToken.update({ where: { id: tokenId }, data: { initiative: value } })
+  await revalidateTable(token.tableId)
+}
+
+/** Бросает инициативу d20 + бонус всем токенам, строит очередь и публикует итог в чат. */
+export async function rollAllInitiative(tableId: string = TABLE_ID) {
+  await requireSAdmin()
+  const tokens = await prisma.gameToken.findMany({
+    where: { tableId },
+    orderBy: { createdAt: "asc" },
+    include: { character: true },
+  })
+  if (tokens.length === 0) return { ok: false, message: "На столе нет героев и врагов" }
+
+  const results: { name: string; roll: number; bonus: number; total: number }[] = []
+  for (const token of tokens) {
+    const bonus = token.character?.initiative ?? 0
+    const die = rollDiceExpression("1d20")
+    const roll = die?.terms[0].values[0] ?? 1
+    const total = roll + bonus
+    await prisma.gameToken.update({ where: { id: token.id }, data: { initiative: clamp(total, -99, 99) } })
+    results.push({ name: token.name, roll, bonus, total })
+  }
+  await prisma.gameToken.updateMany({
+    where: { tableId },
+    data: { movedFeet: 0, dashUsed: false, actionUsed: false, bonusUsed: false, trail: [] },
+  })
+  await prisma.gameTable.update({ where: { id: tableId }, data: { turnIndex: 0, round: 1 } })
+
+  const session = await auth()
+  await prisma.tableMessage.create({
+    data: {
+      tableId,
+      userId: session?.user?.id ?? "",
+      authorName: session?.user?.name || session?.user?.schoolNick || "Мастер",
+      body: `🎲 Инициатива (d20 + бонус):\n${results
+        .map((item) => `${item.name}: ${item.total} [d20 ${item.roll}${item.bonus >= 0 ? " + " : " "}${item.bonus}]`)
+        .join("\n")}`,
+    },
+  })
+  await revalidateTable(tableId)
+  return { ok: true, message: `Инициатива брошена: ${results.length} участников. Очередь хода обновлена.` }
+}
+
+async function setTurnIndex(tableId: string, nextIndex: number, nextRound: number, resetAll = false) {
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
+  if (!table) throw new Error("Стол не найден")
+  const order = sortTurnTokens(
+    await prisma.gameToken.findMany({
+      where: { tableId },
+      select: { id: true, initiative: true, isEnemy: true, name: true },
+    }),
+  ).map((token) => token.id)
+  if (order.length === 0) return
+  const index = modulo(nextIndex, order.length)
+  if (resetAll) {
+    await prisma.gameToken.updateMany({
+      where: { tableId },
+      data: { movedFeet: 0, dashUsed: false, actionUsed: false, bonusUsed: false, trail: [] },
+    })
+  } else {
+    await resetTokenTurn(order[index])
+  }
+  await prisma.gameTable.update({ where: { id: tableId }, data: { turnIndex: index, round: Math.max(1, nextRound) } })
+  await revalidateTable(tableId)
+}
+
+/** Передать ход следующему по инициативе; на последнем участнике начинается новый раунд. */
+export async function nextTurn(tableId: string = TABLE_ID) {
+  const session = await requireTableViewer()
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId }, select: { turnIndex: true, round: true } })
+  if (!table) throw new Error("Стол не найден")
+  const order = sortTurnTokens(
+    await prisma.gameToken.findMany({
+      where: { tableId },
+      select: { id: true, initiative: true, isEnemy: true, name: true },
+    }),
+  )
+  if (order.length === 0) return
+  const index = modulo(table.turnIndex, order.length)
+  const active = order[index]
+  const isMaster = session.user?.role === "sadmin"
+  if (!isMaster) {
+    const token = await prisma.gameToken.findUnique({ where: { id: active.id }, include: { character: true } })
+    if (!token || token.isEnemy || token.character?.userId !== session.user?.id) {
+      throw new Error("Передать ход может только активный участник или мастер")
+    }
+  }
+  const newRound = index + 1 >= order.length
+  await setTurnIndex(tableId, index + 1, newRound ? table.round + 1 : table.round, newRound)
+}
+
+export async function prevTurn(tableId: string = TABLE_ID) {
+  await requireSAdmin()
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId }, select: { turnIndex: true, round: true } })
+  if (!table) throw new Error("Стол не найден")
+  const order = sortTurnTokens(
+    await prisma.gameToken.findMany({
+      where: { tableId },
+      select: { id: true, initiative: true, isEnemy: true, name: true },
+    }),
+  )
+  if (order.length === 0) return
+  const index = modulo(table.turnIndex, order.length)
+  await setTurnIndex(tableId, index - 1, index === 0 ? Math.max(1, table.round - 1) : table.round, false)
+}
+
+/** Мастер вручную выбирает, чей ход сейчас. */
+export async function setTurnToken(tableId: string, tokenId: string) {
+  await requireSAdmin()
+  const order = sortTurnTokens(
+    await prisma.gameToken.findMany({
+      where: { tableId },
+      select: { id: true, initiative: true, isEnemy: true, name: true },
+    }),
+  ).map((token) => token.id)
+  const index = order.indexOf(tokenId)
+  if (index < 0) return
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId }, select: { round: true } })
+  await setTurnIndex(tableId, index, table?.round ?? 1, false)
+}
+
+/** Отметка «действие/бонусное действие потрачено» для активного токена. */
+export async function toggleActionUsed(tokenId: string, field: "actionUsed" | "bonusUsed" = "actionUsed") {
+  const session = await requireTableViewer()
+  const token = await prisma.gameToken.findUnique({
+    where: { id: tokenId },
+    include: { character: { select: { userId: true } } },
+  })
+  if (!token) return
+  const isMaster = session.user?.role === "sadmin"
+  const isOwn = !token.isEnemy && !!token.character && token.character.userId === session.user?.id
+  if (!isMaster && !isOwn) return
+  await prisma.gameToken.update({ where: { id: tokenId }, data: { [field]: !token[field] } })
+  await revalidateTable(token.tableId)
+}
+
+/** Бросок кубика в чат из подменю (инициатива, атака, урон, проверка). */
+export async function rollDice(
+  tableId: string = TABLE_ID,
+  expression: string = "1d20",
+  label: string = "",
+): Promise<{ ok: boolean; message: string; total: number }> {
+  const session = await requireTableViewer()
+  const line = formatDiceLine(expression, label, session.user.name || session.user.schoolNick || "Герой")
+  if (!line) return { ok: false, message: "Неверное выражение кубиков (пример: 2d6+3)", total: 0 }
+  await prisma.tableMessage.create({
+    data: {
+      tableId,
+      userId: session.user.id!,
+      authorName: session.user.name || session.user.schoolNick || "Герой",
+      body: line,
+    },
+  })
+  await revalidateTable(tableId)
+  const total = Number(/= (-?\d+)/.exec(line)?.[1] ?? 0)
+  return { ok: true, message: line, total }
 }
 
 export async function listMessages(tableId: string) {
@@ -807,10 +1113,10 @@ export async function sendMessage(tableId: string, formData: FormData) {
       tableId,
       userId: session.user.id!,
       authorName: session.user.name || session.user.schoolNick || "Герой",
-      body,
+      body: applyDiceToMessage(body).slice(0, 1500),
     },
   })
-  revalidateTable()
+  await revalidateTable(tableId)
 }
 
 /** Отметка на карте: доступна мастеру и игроку `test`. */
@@ -831,7 +1137,7 @@ export async function addMapMark(tableId: string, formData: FormData) {
       note,
     },
   })
-  revalidateTable()
+  await revalidateTable()
 }
 
 /** Удалить отметку может её автор или мастер. */
@@ -843,7 +1149,7 @@ export async function removeMapMark(markId: string) {
     throw new Error("Можно удалять только свои отметки")
   }
   await prisma.gameMapMark.delete({ where: { id: markId } })
-  revalidateTable()
+  await revalidateTable()
 }
 
 /** Краткий список врагов каталога для выставления на стол. */

@@ -81,6 +81,11 @@ export default async function RootLayout({
           Стол героя
         </Link>
       )}
+      {canSeeExam && (
+        <Link href="/table" className="text-sm font-semibold text-amber-300 hover:text-amber-100 transition">
+          Стол мастера
+        </Link>
+      )}
       <Link href="/guide" className="text-sm text-slate-400 hover:text-white transition">Гайд</Link>
       {(session.user.role === "admin" || session.user.role === "sadmin") && (
         <Link href="/admin" className="text-sm text-slate-400 hover:text-white transition">Админ</Link>

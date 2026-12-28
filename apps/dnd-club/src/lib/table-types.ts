@@ -80,6 +80,11 @@ export type TableData = {
   cellSize: number
   terrain: TerrainMap
   spawnPoints: SpawnPointData[]
+  turnIndex: number
+  round: number
+  turnOrder: string[]
+  activeTokenId: string | null
+  revision: string
 }
 
 export type TokenTrailPoint = { x: number; y: number }
@@ -128,6 +133,7 @@ export type TokenData = {
   isEnemy: boolean
   revealLevel: number
   trail: TokenTrailPoint[]
+  initiative: number
   enemy: EnemyInfo | null
 }
 

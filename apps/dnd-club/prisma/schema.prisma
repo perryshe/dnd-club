@@ -364,6 +364,9 @@ model GameTable {
   cellSize   Int      @default(48) @map("cell_size")
   /** Раскрашенные клетки: ключ "x:y" → "wall" | "difficult" | "trap" | "pit". */
   terrain    Json     @default("{}")
+  /** Индекс активного токена в очереди инициативы и номер раунда. */
+  turnIndex  Int      @default(0) @map("turn_index")
+  round      Int      @default(1)
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   campaign     Campaign?         @relation(fields: [campaignId], references: [id], onDelete: SetNull)
@@ -395,6 +398,8 @@ model GameToken {
   revealLevel Int      @default(0) @map("reveal_level")
   /** Пройденные клетки за ход для дорожки из бусинок: [{x,y}, ...]. */
   trail       Json     @default("[]")
+  /** Брошенная инициатива (итог d20 + бонус) для очереди хода. */
+  initiative  Int      @default(0)
   createdAt   DateTime @default(now()) @map("created_at")
 
   table     GameTable @relation(fields: [tableId], references: [id], onDelete: Cascade)

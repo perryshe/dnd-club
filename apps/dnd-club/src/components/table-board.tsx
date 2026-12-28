@@ -30,6 +30,10 @@ type BoardProps = {
   markIcon?: string
   ownerTokenIds?: string[]
   ownerUserId?: string
+  activeTokenId?: string | null
+  rulerEnabled?: boolean
+  rulerPoints?: { x: number; y: number }[]
+  onRulerPoint?: (x: number, y: number) => void
   onCellClick: (x: number, y: number) => void
   onSelectToken: (token: TokenData) => void
   onPaintCell?: (x: number, y: number) => void
@@ -75,6 +79,10 @@ export default function TableBoard({
   markIcon = "📍",
   ownerTokenIds = [],
   ownerUserId = "",
+  activeTokenId = null,
+  rulerEnabled = false,
+  rulerPoints = [],
+  onRulerPoint,
   onCellClick,
   onSelectToken,
   onPaintCell,
@@ -114,8 +122,8 @@ export default function TableBoard({
   }, [])
 
   const isMaster = mode === "master"
-  const activeTokenId = popupTokenId ?? selectedId
-  const selected = popupHidden ? null : tokens.find((token) => token.id === activeTokenId) ?? null
+  const popupOrSelectedId = popupTokenId ?? selectedId
+  const selected = popupHidden ? null : tokens.find((token) => token.id === popupOrSelectedId) ?? null
   const canPaint = isMaster && (brush === "wall" || brush === "difficult" || brush === "trap" || brush === "pit" || brush === "erase")
   const spawnKind: SpawnKind | null =
     isMaster && brush === "spawn-hero" ? "hero" : isMaster && brush === "spawn-enemy" ? "enemy" : null
@@ -180,6 +188,10 @@ export default function TableBoard({
     if (brush === "pan" || canPaint || canSpawn) return
     const cell = cellFromEvent(event, cols, rows, cellSize)
     if (!cell) return
+    if (rulerEnabled && onRulerPoint) {
+      onRulerPoint(cell.x, cell.y)
+      return
+    }
     if (brush === "mark" && onMarkCell) {
       onMarkCell(cell.x, cell.y)
       return
@@ -212,11 +224,13 @@ export default function TableBoard({
           className={`relative select-none ${
             brush === "pan"
               ? "cursor-grab active:cursor-grabbing"
-              : canPaint || canSpawn
-                ? "cursor-cell"
-                : brush === "mark"
-                  ? "cursor-copy"
-                  : "cursor-crosshair"
+              : rulerEnabled
+                ? "cursor-copy"
+                : canPaint || canSpawn
+                  ? "cursor-cell"
+                  : brush === "mark"
+                    ? "cursor-copy"
+                    : "cursor-crosshair"
           }`}
           style={{
             width,
@@ -332,6 +346,86 @@ export default function TableBoard({
             })}
           </svg>
 
+          {/* Линейка: отрезки между точками и подпись в футах */}
+          {rulerPoints.length > 0 && (
+            <svg className="pointer-events-none absolute inset-0 z-[6]" width={width} height={height}>
+              {rulerPoints.slice(1).map((point, index) => {
+                const previous = rulerPoints[index]
+                const x1 = (previous.x + 0.5) * cellSize
+                const y1 = (previous.y + 0.5) * cellSize
+                const x2 = (point.x + 0.5) * cellSize
+                const y2 = (point.y + 0.5) * cellSize
+                const feet = Math.round(Math.hypot(point.x - previous.x, point.y - previous.y) * 5)
+                return (
+                  <g key={`ruler-${index}`}>
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke="#22d3ee"
+                      strokeWidth={Math.max(2, cellSize * 0.075)}
+                      strokeDasharray={`${Math.max(5, cellSize * 0.18)} ${Math.max(3, cellSize * 0.1)}`}
+                      strokeLinecap="round"
+                    />
+                    <rect
+                      x={(x1 + x2) / 2 - 26}
+                      y={(y1 + y2) / 2 - 11}
+                      width={52}
+                      height={20}
+                      rx={6}
+                      fill="#083344"
+                      stroke="#22d3ee"
+                      strokeWidth={1}
+                    />
+                    <text
+                      x={(x1 + x2) / 2}
+                      y={(y1 + y2) / 2 + 3}
+                      textAnchor="middle"
+                      fill="#a5f3fc"
+                      fontSize={11}
+                      fontWeight={700}
+                    >
+                      {feet} фт
+                    </text>
+                  </g>
+                )
+              })}
+              {rulerPoints.map((point, index) => (
+                <circle
+                  key={`ruler-point-${index}`}
+                  cx={(point.x + 0.5) * cellSize}
+                  cy={(point.y + 0.5) * cellSize}
+                  r={Math.max(3, cellSize * 0.11)}
+                  fill="#22d3ee"
+                  stroke="#083344"
+                  strokeWidth={2}
+                />
+              ))}
+              {rulerPoints.length >= 2 && (() => {
+                const start = rulerPoints[0]
+                const end = rulerPoints[rulerPoints.length - 1]
+                const total = rulerPoints.slice(1).reduce(
+                  (sum, point, index) =>
+                    sum + Math.round(Math.hypot(point.x - rulerPoints[index].x, point.y - rulerPoints[index].y) * 5),
+                  0,
+                )
+                const lx = (end.x + 0.5) * cellSize + 12
+                const ly = (end.y + 0.5) * cellSize - 22
+                const label = `Σ ${total} фт`
+                return (
+                  <g>
+                    <rect x={lx - 4} y={ly - 13} width={label.length * 7 + 10} height={20} rx={6} fill="#164e63" stroke="#67e8f9" />
+                    <text x={lx + 1} y={ly + 1} fill="#ecfeff" fontSize={12} fontWeight={800}>
+                      {label}
+                    </text>
+                    <title>{`От ${start.x + 1}:${start.y + 1} до ${end.x + 1}:${end.y + 1}`}</title>
+                  </g>
+                )
+              })()}
+            </svg>
+          )}
+
           {/* Отметки игроков и мастера */}
           {marks.map((mark) => (
             <button
@@ -360,7 +454,8 @@ export default function TableBoard({
 
           {/* Токены чётко по центру клетки */}
           {tokens.map((token) => {
-            const isSelected = token.id === activeTokenId
+            const isSelected = token.id === popupOrSelectedId
+            const isActiveTurn = token.id === activeTokenId && !!activeTokenId
             const isOwn = ownerTokenIds.includes(token.id)
             const canSelect = isMaster || isOwn || token.isEnemy
             return (
@@ -379,7 +474,7 @@ export default function TableBoard({
                   token.isEnemy
                     ? "border-rose-500 bg-rose-950/90 text-rose-200"
                     : tokenColors[token.color] ?? tokenColors.amber
-                } ${isSelected ? "z-20 ring-4 ring-amber-300/80" : "z-10"}`}
+                } ${isActiveTurn ? "z-20 ring-[5px] ring-cyan-300/90 shadow-[0_0_18px_rgba(34,211,238,0.85)]" : isSelected ? "z-20 ring-4 ring-amber-300/80" : "z-10"}`}
                 style={{
                   left: (token.x + 0.5) * cellSize,
                   top: (token.y + 0.5) * cellSize,
@@ -398,6 +493,11 @@ export default function TableBoard({
                 ) : (
                   <span className="text-sm font-black" style={{ fontSize: Math.max(11, cellSize * 0.36) }}>
                     {token.isEnemy ? "☠" : token.name.charAt(0)}
+                  </span>
+                )}
+                {token.initiative !== 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-cyan-300 bg-slate-950 px-0.5 font-mono text-[9px] font-bold text-cyan-200">
+                    {token.initiative}
                   </span>
                 )}
                 {token.isEnemy && token.enemy && token.revealLevel >= 20 && token.enemy.maxHp > 0 && (
