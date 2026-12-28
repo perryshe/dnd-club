@@ -5,15 +5,17 @@ import { auth } from "@/lib/auth"
 import { saveFile } from "@/lib/admin-actions"
 import { revalidatePath } from "next/cache"
 import type { Character } from "@prisma/client"
-import { canOpenTablePlay, isTestUser } from "@/lib/table-access"
+import { canOpenTablePlay } from "@/lib/table-access"
 import { cellKey, findPath, parseTerrain, parseTrail } from "@/lib/table-pathfinding"
+import { DEFAULT_TABLE_LAYOUT } from "@/lib/table-types"
 import type {
   EnemyInfo,
   MarkData,
   MessageData,
+  SpawnKind,
+  SpawnPointData,
   TableData,
   TerrainKind,
-  TerrainMap,
   TokenData,
   TokenTrailPoint,
 } from "@/lib/table-types"
@@ -22,6 +24,8 @@ const COLORS = ["amber", "cyan", "emerald", "rose", "violet", "orange", "lime", 
 const MAX_REVEAL = 95
 const VALID_REVEAL = new Set([0, 5, 20, 50, 70, 95])
 const VALID_TERRAIN = new Set<TerrainKind>(["wall", "difficult", "trap", "pit"])
+const VALID_SPAWN = new Set<SpawnKind>(["hero", "enemy"])
+const MESSAGE_HISTORY = 500
 
 async function requireSAdmin() {
   const session = await auth()
@@ -154,7 +158,7 @@ function maskEnemyForPlayer(enemy: EnemyInfo, revealLevel: number): EnemyInfo {
 async function loadState(tableId: string, forMaster: boolean) {
   const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
   if (!table) throw new Error("Стол не найден")
-  const [tokenRows, marks, messages] = await Promise.all([
+  const [tokenRows, marks, messages, spawnRows] = await Promise.all([
     prisma.gameToken.findMany({
       where: { tableId },
       orderBy: { createdAt: "asc" },
@@ -167,7 +171,11 @@ async function loadState(tableId: string, forMaster: boolean) {
     prisma.tableMessage.findMany({
       where: { tableId },
       orderBy: { createdAt: "asc" },
-      take: 200,
+      take: MESSAGE_HISTORY,
+    }),
+    prisma.gameSpawnPoint.findMany({
+      where: { tableId },
+      orderBy: { createdAt: "asc" },
     }),
   ])
 
@@ -182,6 +190,16 @@ async function loadState(tableId: string, forMaster: boolean) {
     rows: table.rows,
     cellSize: table.cellSize,
     terrain: parseTerrain(table.terrain),
+    spawnPoints: spawnRows
+      .filter((point): point is typeof point & { kind: SpawnKind } => VALID_SPAWN.has(point.kind as SpawnKind))
+      .map(
+        (point): SpawnPointData => ({
+          id: point.id,
+          kind: point.kind,
+          x: point.x,
+          y: point.y,
+        }),
+      ),
   }
 
   const tokens: TokenData[] = tokenRows.map((token) => {
@@ -244,22 +262,77 @@ export async function getPlayTableState(tableId: string) {
   return loadState(tableId, false)
 }
 
-async function firstFreeCell(tableId: string, cols: number, rows: number, index: number, terrain: TerrainMap) {
+type PlacementOptions = { x?: number; y?: number; random?: boolean; excludeTokenId?: string }
+type PlacementResult = { ok: true; x: number; y: number } | { ok: false; message: string }
+
+/** Выбирает клетку для выставления: явный выбор мастера, случайная клетка или точка спавна. */
+async function placementCell(
+  table: { id: string; cols: number; rows: number; terrain: unknown },
+  kind: SpawnKind,
+  options: PlacementOptions = {},
+): Promise<PlacementResult> {
+  const terrain = parseTerrain(table.terrain)
   const tokens = await prisma.gameToken.findMany({
-    where: { tableId },
-    select: { x: true, y: true },
+    where: { tableId: table.id },
+    select: { id: true, x: true, y: true },
   })
-  const occupied = new Set(tokens.map((token) => cellKey(token.x, token.y)))
-  const total = Math.max(1, cols * rows)
-  const start = index % total
+  const occupied = new Set(
+    tokens.filter((token) => token.id !== options.excludeTokenId).map((token) => cellKey(token.x, token.y)),
+  )
+  const isFree = (x: number, y: number) =>
+    x >= 0 &&
+    y >= 0 &&
+    x < table.cols &&
+    y < table.rows &&
+    !occupied.has(cellKey(x, y)) &&
+    terrain[cellKey(x, y)] !== "wall" &&
+    terrain[cellKey(x, y)] !== "pit"
+
+  if (options.x !== undefined || options.y !== undefined) {
+    const x = Math.round(Number(options.x))
+    const y = Math.round(Number(options.y))
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !isFree(x, y)) {
+      return { ok: false, message: "Клетка занята, закрыта стеной/ямой или вне карты — выберите другую." }
+    }
+    return { ok: true, x, y }
+  }
+
+  const spawnRows = await prisma.gameSpawnPoint.findMany({ where: { tableId: table.id, kind } })
+  const validSpawns = spawnRows.filter((point) => isFree(point.x, point.y))
+
+  if (options.random) {
+    if (validSpawns.length > 0) {
+      const pick = validSpawns[Math.floor(Math.random() * validSpawns.length)]
+      return { ok: true, x: pick.x, y: pick.y }
+    }
+    const free: { x: number; y: number }[] = []
+    for (let y = 0; y < table.rows; y += 1) {
+      for (let x = 0; x < table.cols; x += 1) {
+        if (isFree(x, y)) free.push({ x, y })
+      }
+    }
+    if (free.length === 0) return { ok: false, message: "На столе нет свободных клеток." }
+    const pick = free[Math.floor(Math.random() * free.length)]
+    return { ok: true, x: pick.x, y: pick.y }
+  }
+
+  if (validSpawns.length > 0) {
+    const start = tokens.length % validSpawns.length
+    for (let offset = 0; offset < validSpawns.length; offset += 1) {
+      const pick = validSpawns[(start + offset) % validSpawns.length]
+      if (isFree(pick.x, pick.y)) return { ok: true, x: pick.x, y: pick.y }
+    }
+  }
+
+  const total = Math.max(1, table.cols * table.rows)
+  const start = tokens.length % total
   for (let offset = 0; offset < total; offset += 1) {
     const cell = (start + offset) % total
-    const x = cell % cols
-    const y = Math.floor(cell / cols)
-    const key = cellKey(x, y)
-    if (!occupied.has(key) && terrain[key] !== "wall" && terrain[key] !== "pit") return { x, y }
+    const x = cell % table.cols
+    const y = Math.floor(cell / table.cols)
+    if (isFree(x, y)) return { ok: true, x, y }
   }
-  return { x: index % cols, y: Math.min(rows - 1, Math.floor(index / cols)) }
+  return { ok: false, message: "На столе нет свободных клеток." }
 }
 
 export async function saveTableMap(tableId: string, formData: FormData) {
@@ -315,14 +388,88 @@ export async function paintTableCells(
   revalidateTable()
 }
 
-/** Очистить всю раскраску клеток. */
-export async function clearTableTerrain(tableId: string) {
+/** Очистить раскраску cells (все или только выбранный тип местности). */
+export async function clearTableTerrain(tableId: string, kind?: TerrainKind | "all") {
   await requireSAdmin()
-  await prisma.gameTable.update({ where: { id: tableId }, data: { terrain: {} } })
+  if (!kind || kind === "all") {
+    await prisma.gameTable.update({ where: { id: tableId }, data: { terrain: {} } })
+  } else {
+    const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
+    if (!table) throw new Error("Стол не найден")
+    const terrain = parseTerrain(table.terrain)
+    for (const [key, value] of Object.entries(terrain)) {
+      if (value === kind) delete terrain[key]
+    }
+    await prisma.gameTable.update({ where: { id: tableId }, data: { terrain } })
+  }
   revalidateTable()
 }
 
-export async function loadCampaign(tableId: string, campaignId: string) {
+/** Очистить элементы стола одного типа одним кликом. */
+export async function clearTableElements(
+  tableId: string,
+  kind: "heroes" | "enemies" | "marks" | "trails" | "messages" | "spawn-hero" | "spawn-enemy" | "spawns",
+) {
+  await requireSAdmin()
+  switch (kind) {
+    case "heroes":
+      await prisma.gameToken.deleteMany({ where: { tableId, isEnemy: false } })
+      break
+    case "enemies":
+      await prisma.gameToken.deleteMany({ where: { tableId, isEnemy: true } })
+      break
+    case "marks":
+      await prisma.gameMapMark.deleteMany({ where: { tableId } })
+      break
+    case "trails":
+      await prisma.gameToken.updateMany({ where: { tableId }, data: { trail: [] } })
+      break
+    case "messages":
+      await prisma.tableMessage.deleteMany({ where: { tableId } })
+      break
+    case "spawn-hero":
+    case "spawn-enemy":
+      await prisma.gameSpawnPoint.deleteMany({ where: { tableId, kind: kind === "spawn-hero" ? "hero" : "enemy" } })
+      break
+    case "spawns":
+      await prisma.gameSpawnPoint.deleteMany({ where: { tableId } })
+      break
+  }
+  revalidateTable()
+}
+
+/** Сбросить стол к базовым размерам 21×16, клетка 48px, масштаб 1×. */
+export async function resetTableLayout(tableId: string) {
+  await requireSAdmin()
+  await prisma.gameTable.update({ where: { id: tableId }, data: DEFAULT_TABLE_LAYOUT })
+  revalidateTable()
+}
+
+/** Мастер ставит или убирает точку спавна героев / врагов на клетке. */
+export async function toggleSpawnPoint(tableId: string, kind: SpawnKind, x: number, y: number) {
+  await requireSAdmin()
+  if (!VALID_SPAWN.has(kind)) throw new Error("Неизвестный тип точки спавна")
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
+  if (!table) throw new Error("Стол не найден")
+  const safeX = Math.round(Number(x))
+  const safeY = Math.round(Number(y))
+  if (!Number.isInteger(safeX) || !Number.isInteger(safeY) || safeX < 0 || safeY < 0 || safeX >= table.cols || safeY >= table.rows) {
+    return
+  }
+  const existing = await prisma.gameSpawnPoint.findUnique({
+    where: { tableId_kind_x_y: { tableId, kind, x: safeX, y: safeY } },
+  })
+  if (existing) {
+    await prisma.gameSpawnPoint.delete({ where: { id: existing.id } })
+  } else {
+    const count = await prisma.gameSpawnPoint.count({ where: { tableId, kind } })
+    if (count >= 40) return
+    await prisma.gameSpawnPoint.create({ data: { tableId, kind, x: safeX, y: safeY } })
+  }
+  revalidateTable()
+}
+
+export async function loadCampaign(tableId: string, campaignId: string, random = false) {
   await requireSAdmin()
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
@@ -333,7 +480,6 @@ export async function loadCampaign(tableId: string, campaignId: string) {
   await prisma.gameTable.update({ where: { id: tableId }, data: { campaignId: campaign.id } })
   const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
   if (!table) throw new Error("Стол не найден")
-  const terrain = parseTerrain(table.terrain)
 
   const existing = await prisma.gameToken.findMany({
     where: { tableId, characterId: { not: null } },
@@ -344,7 +490,8 @@ export async function loadCampaign(tableId: string, campaignId: string) {
   let index = existing.length
   for (const character of campaign.characters) {
     if (known.has(character.id)) continue
-    const cell = await firstFreeCell(tableId, table.cols, table.rows, index, terrain)
+    const cell = await placementCell(table, "hero", { random })
+    if (!cell.ok) break
     await prisma.gameToken.create({
       data: {
         tableId,
@@ -363,21 +510,32 @@ export async function loadCampaign(tableId: string, campaignId: string) {
   revalidateTable()
 }
 
-export async function addHeroToken(tableId: string, characterId: string) {
+/** Выставляет героя на выбранную мастером клетку, случайно или на точку спавна. */
+export async function addHeroToken(
+  tableId: string,
+  characterId: string,
+  options: PlacementOptions = {},
+): Promise<{ ok: boolean; message: string }> {
   await requireSAdmin()
-  const [table, character, count] = await Promise.all([
+  const [table, character, count, existing] = await Promise.all([
     prisma.gameTable.findUnique({ where: { id: tableId } }),
     prisma.character.findFirst({ where: { id: characterId, isEnemy: false } }),
     prisma.gameToken.count({ where: { tableId } }),
+    prisma.gameToken.findUnique({ where: { tableId_characterId: { tableId, characterId } } }),
   ])
-  if (!table) throw new Error("Стол не найден")
-  if (!character) throw new Error("Герой не найден")
+  if (!table) return { ok: false, message: "Стол не найден" }
+  if (!character) return { ok: false, message: "Герой не найден" }
 
-  const terrain = parseTerrain(table.terrain)
-  const cell = await firstFreeCell(tableId, table.cols, table.rows, count, terrain)
+  const cell = await placementCell(table, "hero", { ...options, excludeTokenId: existing?.id })
+  if (!cell.ok) return { ok: false, message: cell.message }
   await prisma.gameToken.upsert({
     where: { tableId_characterId: { tableId, characterId } },
-    update: { speed: character.speed > 0 ? character.speed : 30, avatarUrl: character.avatarUrl },
+    update: {
+      x: cell.x,
+      y: cell.y,
+      speed: character.speed > 0 ? character.speed : 30,
+      avatarUrl: character.avatarUrl,
+    },
     create: {
       tableId,
       characterId,
@@ -390,24 +548,26 @@ export async function addHeroToken(tableId: string, characterId: string) {
     },
   })
   revalidateTable()
+  return { ok: true, message: `${character.name}: клетка ${cell.x + 1}:${cell.y + 1}.` }
 }
 
-/** Выставляет врага из каталога на стол мастера. */
-export async function addEnemyToken(tableId: string, characterId: string) {
+/** Выставляет врага из каталога на выбранную клетку, случайно или на точку спавна. */
+export async function addEnemyToken(
+  tableId: string,
+  characterId: string,
+  options: PlacementOptions = {},
+): Promise<{ ok: boolean; message: string }> {
   await requireSAdmin()
-  const [table, enemy, count] = await Promise.all([
+  const [table, enemy, existing] = await Promise.all([
     prisma.gameTable.findUnique({ where: { id: tableId } }),
     prisma.character.findFirst({ where: { id: characterId, isEnemy: true } }),
-    prisma.gameToken.count({ where: { tableId } }),
+    prisma.gameToken.findUnique({ where: { tableId_characterId: { tableId, characterId } } }),
   ])
-  if (!table) throw new Error("Стол не найден")
-  if (!enemy) throw new Error("Враг не найден")
+  if (!table) return { ok: false, message: "Стол не найден" }
+  if (!enemy) return { ok: false, message: "Враг не найден" }
 
-  const terrain = parseTerrain(table.terrain)
-  const cell = await firstFreeCell(tableId, table.cols, table.rows, count, terrain)
-  const existing = await prisma.gameToken.findUnique({
-    where: { tableId_characterId: { tableId, characterId } },
-  })
+  const cell = await placementCell(table, "enemy", { ...options, excludeTokenId: existing?.id })
+  if (!cell.ok) return { ok: false, message: cell.message }
   if (existing) {
     await prisma.gameToken.update({
       where: { id: existing.id },
@@ -428,6 +588,7 @@ export async function addEnemyToken(tableId: string, characterId: string) {
     })
   }
   revalidateTable()
+  return { ok: true, message: `${enemy.name}: клетка ${cell.x + 1}:${cell.y + 1}.` }
 }
 
 /** Мастер раскрывает характеристики врага: 0 / 5 / 20 / 50 / 70 / 95%. */
@@ -559,7 +720,7 @@ export async function moveToken(tokenId: string, targetX: number, targetY: numbe
 /** Игрок двигает только токен своего персонажа. */
 export async function moveOwnToken(tokenId: string, targetX: number, targetY: number): Promise<MoveResult> {
   const session = await auth()
-  if (!session?.user?.id || !isTestUser(session.user)) {
+  if (!session?.user?.id || !canOpenTablePlay(session.user)) {
     throw new Error("Нет доступа к движению на столе")
   }
   const token = await prisma.gameToken.findUnique({
@@ -583,7 +744,7 @@ export async function toggleDash(tokenId: string): Promise<MoveResult> {
 
   const isMaster = session.user.role === "sadmin"
   const isOwnHero =
-    isTestUser(session.user) &&
+    canOpenTablePlay(session.user) &&
     !token.isEnemy &&
     !!token.character &&
     token.character.userId === session.user.id
@@ -624,7 +785,7 @@ export async function listMessages(tableId: string) {
   const messages = await prisma.tableMessage.findMany({
     where: { tableId },
     orderBy: { createdAt: "asc" },
-    take: 200,
+    take: MESSAGE_HISTORY,
     select: { id: true, authorName: true, body: true, createdAt: true },
   })
   return messages.map((message) => ({

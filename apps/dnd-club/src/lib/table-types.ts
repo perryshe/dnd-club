@@ -2,8 +2,25 @@
 
 export const TABLE_ID = "main"
 
+export const DEFAULT_TABLE_LAYOUT = {
+  cols: 21,
+  rows: 16,
+  cellSize: 48,
+  mapScale: 1,
+  mapX: 0,
+  mapY: 0,
+}
+
 export type TerrainKind = "wall" | "difficult" | "trap" | "pit"
 export type TerrainMap = Record<string, TerrainKind>
+export type SpawnKind = "hero" | "enemy"
+
+export type SpawnPointData = {
+  id: string
+  kind: SpawnKind
+  x: number
+  y: number
+}
 
 export const TERRAIN_INFO: Record<
   TerrainKind,
@@ -62,6 +79,7 @@ export type TableData = {
   rows: number
   cellSize: number
   terrain: TerrainMap
+  spawnPoints: SpawnPointData[]
 }
 
 export type TokenTrailPoint = { x: number; y: number }

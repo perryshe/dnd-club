@@ -1,6 +1,4 @@
-/** Проверка доступа к тестовому виду стола для героя. */
-
-export const TEST_LOGIN = "test"
+/** Проверка доступа к виду стола героя: открыт всем вошедшим зарегистрированным пользователям. */
 
 type SessionUserLike = {
   id?: string | null
@@ -10,16 +8,12 @@ type SessionUserLike = {
   role?: string | null
 } | null | undefined
 
-/** В БД нет отдельной роли «test»: доступ по логину/нику/имени `test`. */
+/** Неавторизованные пользователи не имеют сессии: pending не могут войти в систему. */
 export function isTestUser(user: SessionUserLike): boolean {
-  if (!user) return false
-  const names = [user.schoolNick, user.name, user.email]
-    .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-    .map((value) => value.trim().toLowerCase())
-  return names.includes(TEST_LOGIN)
+  return Boolean(user?.id)
 }
 
-/** Вид стола героя открыт пользователю `test` и мастеру для проверки. */
+/** Вид стола героя доступен всем зарегистрированным пользователям. */
 export function canOpenTablePlay(user: SessionUserLike): boolean {
-  return isTestUser(user) || user?.role === "sadmin"
+  return isTestUser(user)
 }

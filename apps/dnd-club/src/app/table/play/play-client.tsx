@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Crosshair, Hand, MapPin, RefreshCw, Send, Skull, Users } from "lucide-react"
+import { ArrowLeft, Crosshair, MapPin, RefreshCw, Skull } from "lucide-react"
 import {
   addMapMark,
   getPlayTableState,
@@ -14,6 +14,7 @@ import {
   toggleDash,
 } from "@/lib/table-actions"
 import TableBoard, { type BrushTool } from "@/components/table-board"
+import TableChat from "@/components/table-chat"
 import {
   remainingFeet,
   tokenColors,
@@ -41,11 +42,10 @@ export default function PlayClient({
   userId: string
 }) {
   const router = useRouter()
+  const [tableState, setTableState] = useState(initialTable)
   const [tokens, setTokens] = useState(initialTokens)
   const [marks, setMarks] = useState(initialMarks)
   const [messages, setMessages] = useState(initialMessages)
-  const [mapX, setMapX] = useState(initialTable.mapX)
-  const [mapY, setMapY] = useState(initialTable.mapY)
   const [brush, setBrush] = useState<BrushTool>(null)
   const [markIcon, setMarkIcon] = useState(MARK_ICONS[0])
   const [selectedId, setSelectedId] = useState<string | null>(() => {
@@ -55,9 +55,7 @@ export default function PlayClient({
     return first?.id ?? null
   })
   const [notice, setNotice] = useState("")
-  const chatRef = useRef<HTMLDivElement>(null)
 
-  const table: TableData = { ...initialTable, mapX, mapY }
   const ownTokens = tokens.filter(
     (token) => !token.isEnemy && token.characterId && ownCharacterIds.includes(token.characterId),
   )
@@ -65,10 +63,23 @@ export default function PlayClient({
   const ownTokenIds = ownTokens.map((token) => token.id)
   const selectedOwn = ownTokens.find((token) => token.id === selectedId) ?? ownTokens[0] ?? null
 
+  const refresh = useCallback(async () => {
+    try {
+      const state = await getPlayTableState(initialTable.id)
+      setTableState(state.table)
+      setTokens(state.tokens)
+      setMarks(state.marks)
+      setMessages(state.messages)
+    } catch {
+      router.refresh()
+    }
+  }, [initialTable.id, router])
+
   useEffect(() => {
     const timer = setInterval(async () => {
       try {
         const state = await getPlayTableState(initialTable.id)
+        setTableState(state.table)
         setTokens(state.tokens)
         setMarks(state.marks)
         setMessages(state.messages)
@@ -79,17 +90,13 @@ export default function PlayClient({
     return () => clearInterval(timer)
   }, [initialTable.id])
 
-  useEffect(() => {
-    chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight })
-  }, [messages.length])
-
   async function handleCellClick(x: number, y: number) {
     if (brush === "mark") {
       const formData = new FormData()
       formData.set("x", String(x))
       formData.set("y", String(y))
       formData.set("icon", markIcon)
-      await addMapMark(table.id, formData)
+      await addMapMark(tableState.id, formData)
       await refresh()
       return
     }
@@ -102,30 +109,14 @@ export default function PlayClient({
     if (result.ok) await refresh()
   }
 
-  async function refresh() {
-    try {
-      const state = await getPlayTableState(initialTable.id)
-      setTokens(state.tokens)
-      setMarks(state.marks)
-      setMessages(state.messages)
-    } catch {
-      router.refresh()
-    }
-  }
-
-  async function handleSend(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const formData = new FormData(form)
-    if (!String(formData.get("body") || "").trim()) return
-    await sendMessage(table.id, formData)
-    form.reset()
-    setMessages(await listMessages(table.id))
+  async function handleSend(formData: FormData) {
+    await sendMessage(tableState.id, formData)
+    setMessages(await listMessages(tableState.id))
   }
 
   return (
     <main className="min-h-screen bg-slate-950 text-white">
-      <div className="container mx-auto max-w-7xl px-4 py-6">
+      <div className="mx-auto max-w-[1900px] px-4 py-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <Link
@@ -137,7 +128,8 @@ export default function PlayClient({
             </Link>
             <h1 className="text-2xl font-black text-amber-100">Стол героя</h1>
             <p className="text-xs text-slate-500">
-              Вы двигаете только своего героя, пишете в чат и оставляете отметки на карте.
+              Вы двигаете только своего героя, пишете в чат и оставляете отметки на карте. Масштаб и размер стола
+              фиксирует мастер.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -161,11 +153,16 @@ export default function PlayClient({
           </div>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="space-y-3">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+        <div className="flex flex-row items-start gap-3">
+          {/* Чат всегда отдельной колонкой слева */}
+          <aside className="w-[220px] shrink-0 self-start sm:w-[260px] xl:sticky xl:top-4 xl:w-[300px]">
+            <TableChat messages={messages} onSend={handleSend} />
+          </aside>
+
+          <div className="min-w-0 flex-1 space-y-3">
+            <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-200">
                   <MapPin size={15} className="text-amber-400" />
                   Поле боя
                   {selectedOwn && (
@@ -175,7 +172,7 @@ export default function PlayClient({
                   )}
                 </div>
                 <span className="text-[11px] text-slate-500">
-                  Сетка {table.cols}×{table.rows} · 1 клетка = 5 фт
+                  Сетка {tableState.cols}×{tableState.rows} · {tableState.mapScale.toFixed(2)}× · 1 клетка = 5 фт
                 </span>
               </div>
 
@@ -202,18 +199,6 @@ export default function PlayClient({
                 >
                   📍 Отметка
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setBrush("pan")}
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] ${
-                    brush === "pan"
-                      ? "border-amber-400 bg-amber-700/30 text-amber-100"
-                      : "border-slate-700 bg-slate-950/60 text-slate-400"
-                  }`}
-                >
-                  <Hand size={11} />
-                  Сдвинуть карту
-                </button>
                 {brush === "mark" && (
                   <div className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-950/60 px-1.5 py-0.5">
                     {MARK_ICONS.map((icon) => (
@@ -231,7 +216,7 @@ export default function PlayClient({
               </div>
 
               <TableBoard
-                table={table}
+                table={tableState}
                 tokens={tokens}
                 marks={marks}
                 mode="play"
@@ -249,10 +234,6 @@ export default function PlayClient({
                   await removeMapMark(markId)
                   await refresh()
                 }}
-                onPan={(x, y) => {
-                  setMapX(x)
-                  setMapY(y)
-                }}
                 onToggleDash={async (tokenId) => {
                   const result = await toggleDash(tokenId)
                   setNotice(result.message)
@@ -265,126 +246,85 @@ export default function PlayClient({
                   ? "Кликните клетку, чтобы оставить отметку. Свою отметку можно убрать повторным кликом."
                   : "Выберите своего героя и кликните клетку: бусинки покажут дорожку движения. Враги открываются мастером по порогам 5/20/50/70/95%."}
               </p>
-            </div>
+            </section>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-cyan-200">
-                <Crosshair size={15} className="text-cyan-400" />
-                Ваши герои на столе ({ownTokens.length})
-              </div>
-              {ownTokens.length === 0 ? (
-                <p className="text-sm text-slate-500">
-                  Ваш персонаж ещё не выставлен на стол. Мастер добавит его в начале сессии.
-                </p>
-              ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {ownTokens.map((token) => (
-                    <div
-                      key={token.id}
-                      className={`rounded-lg border p-2 ${
-                        selectedOwn?.id === token.id
-                          ? "border-amber-500/70 bg-amber-950/20"
-                          : "border-slate-700 bg-slate-950/50"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setSelectedId(token.id)}
-                        className="flex w-full items-center gap-2 text-left"
-                      >
-                        <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 ${
-                            tokenColors[token.color] ?? tokenColors.amber
-                          }`}
-                        >
-                          {token.avatarUrl ? (
-                            <img src={token.avatarUrl} alt="" className="h-full w-full object-cover" />
-                          ) : (
-                            <span className="text-xs font-black">{token.name.charAt(0)}</span>
-                          )}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-slate-100">{token.name}</span>
-                          <span className="block text-[11px] text-slate-400">
-                            Скорость {token.speed} фт · осталось {remainingFeet(token)} фт
-                          </span>
-                        </span>
-                      </button>
-                    </div>
-                  ))}
+            <div className="flex gap-3 overflow-x-auto pb-2">
+              <section className="w-72 shrink-0 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+                <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-cyan-200">
+                  <Crosshair size={15} className="text-cyan-400" />
+                  Ваши герои ({ownTokens.length})
                 </div>
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <div className="rounded-xl border border-rose-900/50 bg-slate-900/70 p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-rose-200">
-                <Skull size={15} className="text-rose-400" />
-                Существа на карте ({enemyTokens.length})
-              </div>
-              {enemyTokens.length === 0 ? (
-                <p className="text-xs text-slate-500">Мастер пока не выставил врагов.</p>
-              ) : (
-                <ul className="max-h-44 space-y-1 overflow-y-auto pr-1">
-                  {enemyTokens.map((token) => (
-                    <li
-                      key={token.id}
-                      className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950/50 px-2 py-1 text-xs"
-                    >
-                      <span className="truncate text-slate-200">
-                        {token.revealLevel >= 5 ? token.name : "Неизвестное существо"}
-                      </span>
-                      <span className="shrink-0 font-mono text-[10px] text-rose-300">
-                        {token.revealLevel >= 20 && token.enemy
-                          ? `${token.enemy.hp}/${token.enemy.maxHp} HP`
-                          : `${token.revealLevel}%`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-200">
-                <Users size={15} className="text-cyan-400" />
-                Чат стола
-              </div>
-              <div ref={chatRef} className="mb-2 max-h-72 space-y-2 overflow-y-auto pr-1">
-                {messages.length === 0 ? (
-                  <p className="text-xs text-slate-500">Сообщений пока нет.</p>
+                {ownTokens.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    Ваш персонаж ещё не выставлен на стол. Мастер добавит его в начале сессии.
+                  </p>
                 ) : (
-                  messages.map((message) => (
-                    <div key={message.id} className="rounded-lg bg-slate-950/70 px-2 py-1.5">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-[11px] font-semibold text-cyan-300">{message.authorName}</span>
-                        <span className="shrink-0 font-mono text-[10px] text-slate-600">
-                          {new Date(message.createdAt).toLocaleTimeString("ru-RU", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
+                  <div className="space-y-1.5">
+                    {ownTokens.map((token) => (
+                      <div
+                        key={token.id}
+                        className={`rounded-lg border p-2 ${
+                          selectedOwn?.id === token.id
+                            ? "border-amber-500/70 bg-amber-950/20"
+                            : "border-slate-700 bg-slate-950/50"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(token.id)}
+                          className="flex w-full items-center gap-2 text-left"
+                        >
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 ${
+                              tokenColors[token.color] ?? tokenColors.amber
+                            }`}
+                          >
+                            {token.avatarUrl ? (
+                              <img src={token.avatarUrl} alt="" className="h-full w-full object-cover" />
+                            ) : (
+                              <span className="text-xs font-black">{token.name.charAt(0)}</span>
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-semibold text-slate-100">{token.name}</span>
+                            <span className="block text-[10px] text-slate-400">
+                              кл. {token.x + 1}:{token.y + 1} · осталось {remainingFeet(token)} фт
+                            </span>
+                          </span>
+                        </button>
                       </div>
-                      <p className="whitespace-pre-wrap break-words text-xs text-slate-300">{message.body}</p>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 )}
-              </div>
-              <form onSubmit={handleSend} className="flex gap-2">
-                <input
-                  name="body"
-                  maxLength={1000}
-                  placeholder="Написать столу…"
-                  className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white outline-none focus:border-cyan-600"
-                />
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1 rounded-lg bg-cyan-700 px-2.5 py-1.5 text-xs transition hover:bg-cyan-600"
-                >
-                  <Send size={12} />
-                </button>
-              </form>
+              </section>
+
+              <section className="w-72 shrink-0 rounded-xl border border-rose-900/50 bg-slate-900/70 p-3">
+                <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-rose-200">
+                  <Skull size={15} className="text-rose-400" />
+                  Существа на карте ({enemyTokens.length})
+                </div>
+                {enemyTokens.length === 0 ? (
+                  <p className="text-xs text-slate-500">Мастер пока не выставил врагов.</p>
+                ) : (
+                  <ul className="max-h-[380px] space-y-1 overflow-y-auto pr-1">
+                    {enemyTokens.map((token) => (
+                      <li
+                        key={token.id}
+                        className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950/50 px-2 py-1 text-xs"
+                      >
+                        <span className="truncate text-slate-200">
+                          {token.revealLevel >= 5 ? token.name : "Неизвестное существо"}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-rose-300">
+                          {token.revealLevel >= 20 && token.enemy
+                            ? `${token.enemy.hp}/${token.enemy.maxHp} HP`
+                            : `${token.revealLevel}%`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             </div>
           </div>
         </div>

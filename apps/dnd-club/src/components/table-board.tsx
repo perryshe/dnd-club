@@ -11,13 +11,14 @@ import {
   revealEnemy,
   tokenColors,
   type MarkData,
+  type SpawnKind,
   type TableData,
   type TerrainKind,
   type TokenData,
   type TokenTrailPoint,
 } from "@/lib/table-types"
 
-export type BrushTool = TerrainKind | "erase" | "mark" | "pan" | null
+export type BrushTool = TerrainKind | "erase" | "mark" | "pan" | "place" | "spawn-hero" | "spawn-enemy" | null
 
 type BoardProps = {
   table: TableData
@@ -32,6 +33,7 @@ type BoardProps = {
   onCellClick: (x: number, y: number) => void
   onSelectToken: (token: TokenData) => void
   onPaintCell?: (x: number, y: number) => void
+  onSpawnCell?: (kind: SpawnKind, x: number, y: number) => void
   onMarkCell?: (x: number, y: number) => void
   onRemoveMark?: (markId: string) => void
   onPan?: (x: number, y: number) => void
@@ -76,6 +78,7 @@ export default function TableBoard({
   onCellClick,
   onSelectToken,
   onPaintCell,
+  onSpawnCell,
   onMarkCell,
   onRemoveMark,
   onPan,
@@ -84,28 +87,49 @@ export default function TableBoard({
   onToggleDash,
   onRemoveToken,
 }: BoardProps) {
-  const { cols, rows, cellSize, mapScale, mapX, mapY, terrain } = table
+  const { cols, rows, cellSize, mapScale, mapX, mapY, terrain, spawnPoints } = table
   const width = cols * cellSize
   const height = rows * cellSize
   const viewportWidth = Math.max(width, width * mapScale + Math.max(0, mapX)) + 12
   const viewportHeight = Math.max(height, height * mapScale + Math.max(0, mapY)) + 12
 
   const painting = useRef(false)
+  const spawnedInStroke = useRef<Set<string>>(new Set())
   const panning = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null)
   const [popupTokenId, setPopupTokenId] = useState<string | null>(null)
+  const [popupHidden, setPopupHidden] = useState(false)
+
+  useEffect(() => {
+    setPopupHidden(false)
+  }, [selectedId])
 
   useEffect(() => {
     const release = () => {
       painting.current = false
       panning.current = null
+      spawnedInStroke.current.clear()
     }
     window.addEventListener("pointerup", release)
     return () => window.removeEventListener("pointerup", release)
   }, [])
 
   const isMaster = mode === "master"
-  const selected = tokens.find((token) => token.id === (popupTokenId ?? selectedId)) ?? null
+  const activeTokenId = popupTokenId ?? selectedId
+  const selected = popupHidden ? null : tokens.find((token) => token.id === activeTokenId) ?? null
   const canPaint = isMaster && (brush === "wall" || brush === "difficult" || brush === "trap" || brush === "pit" || brush === "erase")
+  const spawnKind: SpawnKind | null =
+    isMaster && brush === "spawn-hero" ? "hero" : isMaster && brush === "spawn-enemy" ? "enemy" : null
+  const canSpawn = spawnKind !== null && !!onSpawnCell
+
+  function applySpawn(event: React.PointerEvent<HTMLDivElement>) {
+    if (!spawnKind || !onSpawnCell) return
+    const cell = cellFromEvent(event, cols, rows, cellSize)
+    if (!cell) return
+    const key = `${cell.x}:${cell.y}`
+    if (spawnedInStroke.current.has(key)) return
+    spawnedInStroke.current.add(key)
+    onSpawnCell(spawnKind, cell.x, cell.y)
+  }
 
   function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
     if (brush === "pan" && onPan) {
@@ -115,6 +139,11 @@ export default function TableBoard({
         originX: mapX,
         originY: mapY,
       }
+      return
+    }
+    if (canSpawn) {
+      painting.current = true
+      applySpawn(event)
       return
     }
     if (canPaint) {
@@ -131,6 +160,10 @@ export default function TableBoard({
       onPan(Math.round(panning.current.originX + dx), Math.round(panning.current.originY + dy))
       return
     }
+    if (painting.current && canSpawn) {
+      applySpawn(event)
+      return
+    }
     if (painting.current && canPaint) {
       const cell = cellFromEvent(event, cols, rows, cellSize)
       if (cell) onPaintCell?.(cell.x, cell.y)
@@ -140,10 +173,11 @@ export default function TableBoard({
   function handlePointerUp() {
     painting.current = false
     panning.current = null
+    spawnedInStroke.current.clear()
   }
 
   function handleClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (brush === "pan" || canPaint) return
+    if (brush === "pan" || canPaint || canSpawn) return
     const cell = cellFromEvent(event, cols, rows, cellSize)
     if (!cell) return
     if (brush === "mark" && onMarkCell) {
@@ -167,8 +201,8 @@ export default function TableBoard({
     : 0
 
   return (
-    <div className="max-h-[70vh] overflow-auto rounded-lg border border-slate-800 bg-slate-950">
-      <div style={{ width: viewportWidth, height: viewportHeight, position: "relative" }}>
+    <div className="max-h-[70vh] w-full overflow-auto rounded-lg border border-slate-800 bg-slate-950">
+      <div className="mx-auto" style={{ width: viewportWidth, height: viewportHeight, position: "relative" }}>
         <div
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -178,7 +212,7 @@ export default function TableBoard({
           className={`relative select-none ${
             brush === "pan"
               ? "cursor-grab active:cursor-grabbing"
-              : canPaint
+              : canPaint || canSpawn
                 ? "cursor-cell"
                 : brush === "mark"
                   ? "cursor-copy"
@@ -238,6 +272,28 @@ export default function TableBoard({
               </div>
             )
           })}
+
+          {/* Точки спавна героев и врагов */}
+          {spawnPoints.map((point) => (
+            <div
+              key={point.id}
+              title={point.kind === "hero" ? "Точка спавна героев" : "Точка спавна врагов"}
+              className={`pointer-events-none absolute z-[4] flex items-center justify-center rounded-md border text-[10px] font-bold ${
+                point.kind === "hero"
+                  ? "border-emerald-400/80 bg-emerald-950/70 text-emerald-200"
+                  : "border-rose-400/80 bg-rose-950/70 text-rose-200"
+              }`}
+              style={{
+                left: (point.x + 0.5) * cellSize,
+                top: (point.y + 0.5) * cellSize,
+                width: cellSize * 0.36,
+                height: cellSize * 0.36,
+                transform: "translate(-50%, -50%)",
+              }}
+            >
+              {point.kind === "hero" ? "🛡" : "☠"}
+            </div>
+          ))}
 
           {/* Дорожки из бусинок */}
           <svg className="pointer-events-none absolute inset-0 z-[5]" width={width} height={height}>
@@ -304,7 +360,7 @@ export default function TableBoard({
 
           {/* Токены чётко по центру клетки */}
           {tokens.map((token) => {
-            const isSelected = token.id === (popupTokenId ?? selectedId)
+            const isSelected = token.id === activeTokenId
             const isOwn = ownerTokenIds.includes(token.id)
             const canSelect = isMaster || isOwn || token.isEnemy
             return (
@@ -315,6 +371,7 @@ export default function TableBoard({
                 onClick={(event) => {
                   event.stopPropagation()
                   if (!canSelect) return
+                  setPopupHidden(false)
                   setPopupTokenId(token.id)
                   onSelectToken(token)
                 }}
@@ -380,8 +437,13 @@ export default function TableBoard({
               </div>
               <button
                 type="button"
-                onClick={() => setPopupTokenId(null)}
-                className="text-slate-500 hover:text-white"
+                aria-label="Скрыть подсказку"
+                title="Скрыть подсказку"
+                onClick={() => {
+                  setPopupHidden(true)
+                  setPopupTokenId(null)
+                }}
+                className="rounded p-0.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
               >
                 <X size={14} />
               </button>

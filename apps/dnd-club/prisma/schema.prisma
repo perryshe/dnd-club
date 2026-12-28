@@ -359,17 +359,18 @@ model GameTable {
   mapScale   Float    @default(1) @map("map_scale")
   mapX       Int      @default(0) @map("map_x")
   mapY       Int      @default(0) @map("map_y")
-  cols       Int      @default(24)
+  cols       Int      @default(21)
   rows       Int      @default(16)
   cellSize   Int      @default(48) @map("cell_size")
   /** Раскрашенные клетки: ключ "x:y" → "wall" | "difficult" | "trap" | "pit". */
   terrain    Json     @default("{}")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  campaign Campaign?      @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  tokens   GameToken[]
-  messages TableMessage[]
-  marks    GameMapMark[]
+  campaign     Campaign?         @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  tokens       GameToken[]
+  messages     TableMessage[]
+  marks        GameMapMark[]
+  spawnPoints  GameSpawnPoint[]
 
   @@map("game_tables")
 }
@@ -419,6 +420,22 @@ model GameMapMark {
 
   @@index([tableId])
   @@map("game_map_marks")
+}
+
+model GameSpawnPoint {
+  id        String   @id @default(cuid())
+  tableId   String   @map("table_id")
+  /** "hero" | "enemy" */
+  kind      String
+  x         Int
+  y         Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  table GameTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@unique([tableId, kind, x, y])
+  @@index([tableId])
+  @@map("game_spawn_points")
 }
 
 model TableMessage {
