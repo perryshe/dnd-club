@@ -27,7 +27,7 @@ export default async function ShardsPage() {
 
   const [characters, maps, statuses, gallery, rules] = await Promise.all([
     prisma.character.findMany({
-      where: { campaignId: campaign.id },
+      where: { campaignId: campaign.id, isEnemy: false },
       orderBy: { createdAt: "desc" },
     }),
     prisma.map.findMany({

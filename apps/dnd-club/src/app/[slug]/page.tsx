@@ -43,7 +43,7 @@ export default async function OneShotPage({ params }: { params: { slug: string }
 
   const [characters, maps, statuses, gallery, rules] = await Promise.all([
     prisma.character.findMany({
-      where: { campaignId: campaign.id },
+      where: { campaignId: campaign.id, isEnemy: false },
       orderBy: { createdAt: "desc" },
     }),
     prisma.map.findMany({

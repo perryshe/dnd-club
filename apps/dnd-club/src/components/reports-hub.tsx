@@ -52,7 +52,7 @@ export default async function ReportsHub({
     }),
     canWrite && viewerId
       ? prisma.character.findMany({
-          where: { campaignId: campaign.id, userId: viewerId },
+          where: { campaignId: campaign.id, userId: viewerId, isEnemy: false },
           orderBy: { name: "asc" },
           select: { id: true, name: true },
         })

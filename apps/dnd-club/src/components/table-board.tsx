@@ -1,0 +1,593 @@
+"use client"
+
+import { useEffect, useRef, useState } from "react"
+import { X } from "lucide-react"
+import {
+  REVEAL_LEVELS,
+  REVEAL_LABELS,
+  TERRAIN_INFO,
+  abilityMod,
+  remainingFeet,
+  revealEnemy,
+  tokenColors,
+  type MarkData,
+  type TableData,
+  type TerrainKind,
+  type TokenData,
+  type TokenTrailPoint,
+} from "@/lib/table-types"
+
+export type BrushTool = TerrainKind | "erase" | "mark" | "pan" | null
+
+type BoardProps = {
+  table: TableData
+  tokens: TokenData[]
+  marks: MarkData[]
+  mode: "master" | "play"
+  selectedId: string | null
+  brush?: BrushTool
+  markIcon?: string
+  ownerTokenIds?: string[]
+  ownerUserId?: string
+  onCellClick: (x: number, y: number) => void
+  onSelectToken: (token: TokenData) => void
+  onPaintCell?: (x: number, y: number) => void
+  onMarkCell?: (x: number, y: number) => void
+  onRemoveMark?: (markId: string) => void
+  onPan?: (x: number, y: number) => void
+  onSetReveal?: (tokenId: string, level: number) => void
+  onSetHp?: (tokenId: string, hp: number) => void
+  onToggleDash?: (tokenId: string) => void
+  onRemoveToken?: (tokenId: string) => void
+}
+
+function cellFromEvent(
+  event: React.MouseEvent<HTMLDivElement> | React.PointerEvent<HTMLDivElement>,
+  cols: number,
+  rows: number,
+  cellSize: number,
+): { x: number; y: number } | null {
+  const rect = event.currentTarget.getBoundingClientRect()
+  const scaleX = rect.width / (cols * cellSize) || 1
+  const scaleY = rect.height / (rows * cellSize) || 1
+  const x = Math.floor((event.clientX - rect.left) / scaleX / cellSize)
+  const y = Math.floor((event.clientY - rect.top) / scaleY / cellSize)
+  if (x < 0 || y < 0 || x >= cols || y >= rows) return null
+  return { x, y }
+}
+
+function beadPoints(trail: TokenTrailPoint[], cellSize: number) {
+  return trail.map((point) => ({
+    cx: (point.x + 0.5) * cellSize,
+    cy: (point.y + 0.5) * cellSize,
+  }))
+}
+
+export default function TableBoard({
+  table,
+  tokens,
+  marks,
+  mode,
+  selectedId,
+  brush = null,
+  markIcon = "📍",
+  ownerTokenIds = [],
+  ownerUserId = "",
+  onCellClick,
+  onSelectToken,
+  onPaintCell,
+  onMarkCell,
+  onRemoveMark,
+  onPan,
+  onSetReveal,
+  onSetHp,
+  onToggleDash,
+  onRemoveToken,
+}: BoardProps) {
+  const { cols, rows, cellSize, mapScale, mapX, mapY, terrain } = table
+  const width = cols * cellSize
+  const height = rows * cellSize
+  const viewportWidth = Math.max(width, width * mapScale + Math.max(0, mapX)) + 12
+  const viewportHeight = Math.max(height, height * mapScale + Math.max(0, mapY)) + 12
+
+  const painting = useRef(false)
+  const panning = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null)
+  const [popupTokenId, setPopupTokenId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const release = () => {
+      painting.current = false
+      panning.current = null
+    }
+    window.addEventListener("pointerup", release)
+    return () => window.removeEventListener("pointerup", release)
+  }, [])
+
+  const isMaster = mode === "master"
+  const selected = tokens.find((token) => token.id === (popupTokenId ?? selectedId)) ?? null
+  const canPaint = isMaster && (brush === "wall" || brush === "difficult" || brush === "trap" || brush === "pit" || brush === "erase")
+
+  function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (brush === "pan" && onPan) {
+      panning.current = {
+        startX: event.clientX,
+        startY: event.clientY,
+        originX: mapX,
+        originY: mapY,
+      }
+      return
+    }
+    if (canPaint) {
+      painting.current = true
+      const cell = cellFromEvent(event, cols, rows, cellSize)
+      if (cell) onPaintCell?.(cell.x, cell.y)
+    }
+  }
+
+  function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    if (panning.current && onPan) {
+      const dx = event.clientX - panning.current.startX
+      const dy = event.clientY - panning.current.startY
+      onPan(Math.round(panning.current.originX + dx), Math.round(panning.current.originY + dy))
+      return
+    }
+    if (painting.current && canPaint) {
+      const cell = cellFromEvent(event, cols, rows, cellSize)
+      if (cell) onPaintCell?.(cell.x, cell.y)
+    }
+  }
+
+  function handlePointerUp() {
+    painting.current = false
+    panning.current = null
+  }
+
+  function handleClick(event: React.MouseEvent<HTMLDivElement>) {
+    if (brush === "pan" || canPaint) return
+    const cell = cellFromEvent(event, cols, rows, cellSize)
+    if (!cell) return
+    if (brush === "mark" && onMarkCell) {
+      onMarkCell(cell.x, cell.y)
+      return
+    }
+    onCellClick(cell.x, cell.y)
+  }
+
+  const popupLeft = selected
+    ? Math.min(
+        Math.max(8, (selected.x + 0.5) * cellSize * mapScale + mapX + cellSize * mapScale * 0.6),
+        Math.max(8, viewportWidth - 300),
+      )
+    : 0
+  const popupTop = selected
+    ? Math.min(
+        Math.max(8, (selected.y + 0.5) * cellSize * mapScale + mapY - 40),
+        Math.max(8, viewportHeight - 360),
+      )
+    : 0
+
+  return (
+    <div className="max-h-[70vh] overflow-auto rounded-lg border border-slate-800 bg-slate-950">
+      <div style={{ width: viewportWidth, height: viewportHeight, position: "relative" }}>
+        <div
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={handlePointerUp}
+          onClick={handleClick}
+          className={`relative select-none ${
+            brush === "pan"
+              ? "cursor-grab active:cursor-grabbing"
+              : canPaint
+                ? "cursor-cell"
+                : brush === "mark"
+                  ? "cursor-copy"
+                  : "cursor-crosshair"
+          }`}
+          style={{
+            width,
+            height,
+            transform: `translate(${mapX}px, ${mapY}px) scale(${mapScale})`,
+            transformOrigin: "top left",
+          }}
+        >
+          {table.mapUrl ? (
+            <img
+              src={table.mapUrl}
+              alt="Карта"
+              draggable={false}
+              className="pointer-events-none absolute left-0 top-0 select-none"
+              style={{ width, height, objectFit: "cover", opacity: 0.9 }}
+            />
+          ) : (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-slate-600">
+              {isMaster ? "Загрузите карту в блоке справа" : "Карта ещё не загружена"}
+            </div>
+          )}
+
+          {/* Единая сетка в том же масштабе, что и карта и токены */}
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px)",
+              backgroundSize: `${cellSize}px ${cellSize}px`,
+            }}
+          />
+
+          {/* Зарисованные мастером клетки */}
+          {Object.entries(terrain).map(([key, kind]) => {
+            const [x, y] = key.split(":").map(Number)
+            if (x < 0 || y < 0 || x >= cols || y >= rows) return null
+            const info = TERRAIN_INFO[kind]
+            if (!info) return null
+            return (
+              <div
+                key={key}
+                title={`${info.title}: ${info.hint}`}
+                className={`pointer-events-none absolute flex items-center justify-center border ${info.cellClass}`}
+                style={{
+                  left: x * cellSize,
+                  top: y * cellSize,
+                  width: cellSize,
+                  height: cellSize,
+                  fontSize: Math.max(10, cellSize * 0.36),
+                }}
+              >
+                <span className="opacity-75">{info.short}</span>
+              </div>
+            )
+          })}
+
+          {/* Дорожки из бусинок */}
+          <svg className="pointer-events-none absolute inset-0 z-[5]" width={width} height={height}>
+            {tokens.map((token) => {
+              if (token.trail.length === 0) return null
+              const points = beadPoints(token.trail, cellSize)
+              const color = token.isEnemy ? "#fb7185" : token.color === "cyan" ? "#22d3ee" : "#fbbf24"
+              return (
+                <g key={token.id}>
+                  {points.length > 1 && (
+                    <polyline
+                      points={points.map((p) => `${p.cx},${p.cy}`).join(" ")}
+                      fill="none"
+                      stroke={color}
+                      strokeOpacity={0.45}
+                      strokeWidth={Math.max(1.5, cellSize * 0.06)}
+                      strokeDasharray={`${Math.max(3, cellSize * 0.12)} ${Math.max(3, cellSize * 0.12)}`}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                  {points.map((p, index) => (
+                    <circle
+                      key={`${token.id}-${index}`}
+                      cx={p.cx}
+                      cy={p.cy}
+                      r={Math.max(2.5, cellSize * 0.095)}
+                      fill={color}
+                      stroke="#020617"
+                      strokeWidth={Math.max(1, cellSize * 0.025)}
+                      opacity={0.55 + (index / points.length) * 0.45}
+                    />
+                  ))}
+                </g>
+              )
+            })}
+          </svg>
+
+          {/* Отметки игроков и мастера */}
+          {marks.map((mark) => (
+            <button
+              key={mark.id}
+              type="button"
+              title={`${mark.authorName}${mark.note ? `: ${mark.note}` : ""}${
+                isMaster || (ownerUserId && mark.userId === ownerUserId) ? " · клик чтобы убрать" : ""
+              }`}
+              onClick={(event) => {
+                event.stopPropagation()
+                if (isMaster || (ownerUserId && mark.userId === ownerUserId)) onRemoveMark?.(mark.id)
+              }}
+              className="absolute z-[7] flex items-center justify-center rounded-full bg-slate-950/70 shadow ring-1 ring-amber-500/40 transition hover:scale-110"
+              style={{
+                left: (mark.x + 0.5) * cellSize,
+                top: (mark.y + 0.5) * cellSize,
+                width: Math.max(18, cellSize * 0.48),
+                height: Math.max(18, cellSize * 0.48),
+                transform: "translate(-50%, -50%)",
+                fontSize: Math.max(10, cellSize * 0.28),
+              }}
+            >
+              {mark.icon}
+            </button>
+          ))}
+
+          {/* Токены чётко по центру клетки */}
+          {tokens.map((token) => {
+            const isSelected = token.id === (popupTokenId ?? selectedId)
+            const isOwn = ownerTokenIds.includes(token.id)
+            const canSelect = isMaster || isOwn || token.isEnemy
+            return (
+              <button
+                key={token.id}
+                type="button"
+                title={`${token.enemy && token.revealLevel < 5 ? "Неизвестное существо" : token.name} · ${remainingFeet(token)} фт осталось`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  if (!canSelect) return
+                  setPopupTokenId(token.id)
+                  onSelectToken(token)
+                }}
+                className={`absolute flex items-center justify-center rounded-full border-2 shadow-lg transition hover:scale-105 ${
+                  token.isEnemy
+                    ? "border-rose-500 bg-rose-950/90 text-rose-200"
+                    : tokenColors[token.color] ?? tokenColors.amber
+                } ${isSelected ? "z-20 ring-4 ring-amber-300/80" : "z-10"}`}
+                style={{
+                  left: (token.x + 0.5) * cellSize,
+                  top: (token.y + 0.5) * cellSize,
+                  width: cellSize - 4,
+                  height: cellSize - 4,
+                  transform: "translate(-50%, -50%)",
+                }}
+              >
+                {token.avatarUrl && !token.isEnemy ? (
+                  <img
+                    src={token.avatarUrl}
+                    alt=""
+                    className="h-full w-full rounded-full object-cover"
+                    draggable={false}
+                  />
+                ) : (
+                  <span className="text-sm font-black" style={{ fontSize: Math.max(11, cellSize * 0.36) }}>
+                    {token.isEnemy ? "☠" : token.name.charAt(0)}
+                  </span>
+                )}
+                {token.isEnemy && token.enemy && token.revealLevel >= 20 && token.enemy.maxHp > 0 && (
+                  <span className="absolute -bottom-1 left-1/2 h-1.5 w-4/5 -translate-x-1/2 overflow-hidden rounded-full bg-slate-900 ring-1 ring-slate-700">
+                    <span
+                      className="block h-full bg-rose-500"
+                      style={{ width: `${Math.max(0, Math.min(100, (token.enemy.hp / token.enemy.maxHp) * 100))}%` }}
+                    />
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Всплывающее окно на карте */}
+        {selected && (isMaster || selected.isEnemy || ownerTokenIds.includes(selected.id)) && (
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="absolute z-30 w-72 rounded-xl border border-amber-700/60 bg-slate-950/95 p-3 text-xs shadow-2xl backdrop-blur"
+            style={{ left: popupLeft, top: popupTop }}
+          >
+            <div className="mb-2 flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  {selected.isEnemy && <span className="text-sm">☠</span>}
+                  <span className="truncate text-sm font-bold text-amber-100">
+                    {selected.isEnemy && selected.revealLevel < 5 && !isMaster
+                      ? "Неизвестное существо"
+                      : selected.name}
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  {selected.isEnemy ? "Враг" : "Герой"} · кл. {selected.x + 1}:{selected.y + 1} · осталось{" "}
+                  {remainingFeet(selected)} фт
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPopupTokenId(null)}
+                className="text-slate-500 hover:text-white"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            {selected.isEnemy && selected.enemy ? (
+              <MasterEnemyPopup
+                token={selected}
+                isMaster={isMaster}
+                onSetReveal={onSetReveal}
+                onSetHp={onSetHp}
+                onToggleDash={onToggleDash}
+                onRemoveToken={onRemoveToken}
+              />
+            ) : (
+              <div className="space-y-2">
+                {!selected.isEnemy && (isMaster || ownerTokenIds.includes(selected.id)) && (
+                  <>
+                    <div className="text-slate-300">
+                      Скорость {selected.speed} фт · движение {selected.movedFeet} фт
+                      {selected.dashUsed && " · рывок"}
+                    </div>
+                    {onToggleDash && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleDash(selected.id)}
+                        className="rounded border border-cyan-700/60 bg-cyan-950/40 px-2 py-1 text-[11px] text-cyan-200 hover:border-cyan-500"
+                      >
+                        {selected.dashUsed ? "Отменить рывок" : "Объявить рывок"}
+                      </button>
+                    )}
+                  </>
+                )}
+                {isMaster && onRemoveToken && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveToken(selected.id)}
+                    className="block text-[10px] text-red-400 hover:text-red-300"
+                  >
+                    Убрать со стола
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function MasterEnemyPopup({
+  token,
+  isMaster,
+  onSetReveal,
+  onSetHp,
+  onToggleDash,
+  onRemoveToken,
+}: {
+  token: TokenData
+  isMaster: boolean
+  onSetReveal?: (tokenId: string, level: number) => void
+  onSetHp?: (tokenId: string, hp: number) => void
+  onToggleDash?: (tokenId: string) => void
+  onRemoveToken?: (tokenId: string) => void
+}) {
+  const enemy = token.enemy!
+  const seen = isMaster ? revealEnemy(enemy, 95) : revealEnemy(enemy, token.revealLevel)
+
+  return (
+    <div className="space-y-2">
+      <div className="text-[11px] text-rose-200/80">{seen.subtitle}</div>
+
+      {isMaster && (
+        <div className="rounded-lg border border-slate-700 bg-slate-900/70 p-2">
+          <div className="mb-1 flex items-center justify-between">
+            <span className="font-semibold text-slate-200">Хиты мастера</span>
+            <span className="font-mono text-rose-300">
+              {enemy.hp} / {enemy.maxHp} · КД {enemy.ac}
+            </span>
+          </div>
+          {onSetHp && (
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => onSetHp(token.id, enemy.hp - 5)}
+                className="rounded border border-rose-700/60 bg-rose-950/40 px-2 py-0.5 text-[10px] text-rose-200"
+              >
+                −5 HP
+              </button>
+              <button
+                type="button"
+                onClick={() => onSetHp(token.id, enemy.hp + 5)}
+                className="rounded border border-emerald-700/60 bg-emerald-950/40 px-2 py-0.5 text-[10px] text-emerald-200"
+              >
+                +5 HP
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {seen.hp && (
+        <div className="rounded-lg border border-slate-700 bg-slate-900/60 px-2 py-1 text-slate-200">
+          Хиты: <span className="font-semibold text-rose-300">{seen.hp.current} / {seen.hp.max}</span> · КД{" "}
+          <span className="font-semibold text-sky-300">{seen.ac}</span>
+        </div>
+      )}
+
+      {isMaster && onSetReveal && (
+        <div className="rounded-lg border border-amber-700/50 bg-amber-950/20 p-2">
+          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+            Раскрытие характеристик
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {REVEAL_LEVELS.map((level) => (
+              <button
+                key={level}
+                type="button"
+                title={REVEAL_LABELS[level]}
+                onClick={() => onSetReveal(token.id, level)}
+                className={`rounded border px-1.5 py-0.5 text-[10px] transition ${
+                  token.revealLevel === level
+                    ? "border-amber-400 bg-amber-600/40 text-amber-100"
+                    : "border-slate-700 bg-slate-900 text-slate-400 hover:border-amber-600"
+                }`}
+              >
+                {level}%
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 text-[10px] text-amber-200/70">{REVEAL_LABELS[token.revealLevel]}</div>
+        </div>
+      )}
+
+      {seen.stats && (
+        <div className="grid grid-cols-3 gap-1">
+          {seen.stats.map((stat) => (
+            <div key={stat.label} className="rounded border border-slate-700 bg-slate-900/60 px-1.5 py-0.5 text-center">
+              <span className="text-[9px] text-slate-400">{stat.label}</span>
+              <span className="ml-1 font-mono text-slate-100">{stat.value}</span>
+              <span className="ml-0.5 font-mono text-[10px] text-amber-300">({stat.mod})</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {seen.attacks && seen.attacks.length > 0 && (
+        <div className="rounded-lg border border-slate-700 bg-slate-900/60 p-2">
+          <div className="mb-1 text-[10px] uppercase tracking-wide text-rose-300">Атаки и оружие</div>
+          {seen.attacks.map((attack, index) => (
+            <div key={index} className="text-[11px] text-slate-200">
+              <span className="font-semibold">{attack.name}</span>{" "}
+              <span className="font-mono text-amber-300">{attack.atkBonus}</span> ·{" "}
+              <span className="font-mono text-slate-300">{attack.damage}</span>
+            </div>
+          ))}
+          {seen.speed !== undefined && (
+            <div className="mt-1 text-[10px] text-slate-400">
+              Скорость {seen.speed} фт · инициатива {seen.initiative && seen.initiative >= 0 ? "+" : ""}
+              {seen.initiative ?? 0}
+            </div>
+          )}
+        </div>
+      )}
+
+      {isMaster && (
+        <div className="space-y-1 rounded-lg border border-slate-700 bg-slate-900/60 p-2 text-[10px] text-slate-300">
+          <div>
+            Основные статы:{" "}
+            {(["str", "dex", "con", "int", "wis", "cha"] as const)
+              .map((key) => `${key.toUpperCase()} ${enemy.stats[key] ?? 10}(${abilityMod(enemy.stats[key] ?? 10)})`)
+              .join(" ")}
+          </div>
+          {enemy.equipment && <div>Снаряжение: {enemy.equipment}</div>}
+          {enemy.inventory.length > 0 && (
+            <div>Инвентарь: {enemy.inventory.map((item) => `${item.name}×${item.qty}`).join(", ")}</div>
+          )}
+          {enemy.notes && <p className="whitespace-pre-wrap text-slate-400">{enemy.notes}</p>}
+        </div>
+      )}
+
+      {!isMaster && (
+        <div className="text-[10px] text-slate-500">{seen.nextHint}</div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        {onToggleDash && (
+          <button
+            type="button"
+            onClick={() => onToggleDash(token.id)}
+            className="rounded border border-cyan-700/60 bg-cyan-950/40 px-2 py-0.5 text-[10px] text-cyan-200"
+          >
+            {token.dashUsed ? "Без рывка" : "Рывок"}
+          </button>
+        )}
+        {isMaster && onRemoveToken && (
+          <button
+            type="button"
+            onClick={() => onRemoveToken(token.id)}
+            className="ml-auto text-[10px] text-red-400 hover:text-red-300"
+          >
+            Убрать со стола
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

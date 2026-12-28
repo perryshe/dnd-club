@@ -85,6 +85,12 @@ export default async function AdminPage() {
                 📜 Лог действий
               </Link>
               <Link
+                href="/admin/enemies"
+                className="rounded-lg border border-rose-700/60 bg-rose-950/40 px-4 py-2 text-sm text-rose-200 transition hover:border-rose-500 hover:text-rose-100"
+              >
+                ☠ Бестиарий
+              </Link>
+              <Link
                 href="/table"
                 className="rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-4 py-2 text-sm text-cyan-200 transition hover:border-cyan-500 hover:text-cyan-100"
               >

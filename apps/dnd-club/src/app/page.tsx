@@ -14,6 +14,7 @@ export default async function Home() {
 
   const [recentHeroes, oneshots, playedOneShots, summaryCampaigns, summaryHeroes, reportStats, statusStats] = await Promise.all([
     prisma.character.findMany({
+      where: { isEnemy: false },
       orderBy: { createdAt: "desc" },
       take: 3,
       include: { campaign: true, user: true },
@@ -39,7 +40,7 @@ export default async function Home() {
       },
     }),
     prisma.character.findMany({
-      where: { campaign: { status: "approved" } },
+      where: { isEnemy: false, campaign: { status: "approved" } },
       orderBy: [{ campaignId: "asc" }, { name: "asc" }],
       include: {
         campaign: { select: { name: true, slug: true } },

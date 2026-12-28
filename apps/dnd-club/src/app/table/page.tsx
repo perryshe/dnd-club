@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { notFound } from "next/navigation"
 import { getMainTable } from "@/lib/table"
+import { getMasterTableState, listEnemyCatalog } from "@/lib/table-actions"
 import TableClient from "./table-client"
 
 export const metadata = {
@@ -14,62 +15,28 @@ export default async function MasterTablePage() {
 
   const table = await getMainTable()
 
-  const [tokens, messages, campaigns] = await Promise.all([
-    prisma.gameToken.findMany({
-      where: { tableId: table.id },
-      orderBy: { createdAt: "asc" },
-    }),
-    prisma.tableMessage.findMany({
-      where: { tableId: table.id },
-      orderBy: { createdAt: "asc" },
-      take: 200,
-    }),
+  const [state, campaigns, enemies] = await Promise.all([
+    getMasterTableState(table.id),
     prisma.campaign.findMany({
       where: { status: "approved" },
       orderBy: [{ kind: "asc" }, { name: "asc" }],
       include: {
         characters: {
+          where: { isEnemy: false },
           orderBy: { name: "asc" },
           select: { id: true, name: true, class: true, level: true, avatarUrl: true, speed: true },
         },
       },
     }),
+    listEnemyCatalog(),
   ])
 
   return (
     <TableClient
-      table={{
-        id: table.id,
-        campaignId: table.campaignId,
-        mapUrl: table.mapUrl,
-        mapScale: table.mapScale,
-        mapX: table.mapX,
-        mapY: table.mapY,
-        cols: table.cols,
-        rows: table.rows,
-        cellSize: table.cellSize,
-      }}
-      tokens={tokens.map((token) => ({
-        id: token.id,
-        characterId: token.characterId,
-        name: token.name,
-        avatarUrl: token.avatarUrl,
-        color: token.color,
-        x: token.x,
-        y: token.y,
-        speed: token.speed,
-        movedFeet: token.movedFeet,
-        dashUsed: token.dashUsed,
-        actionUsed: token.actionUsed,
-        bonusUsed: token.bonusUsed,
-        note: token.note,
-      }))}
-      messages={messages.map((message) => ({
-        id: message.id,
-        authorName: message.authorName,
-        body: message.body,
-        createdAt: message.createdAt.toISOString(),
-      }))}
+      table={state.table}
+      tokens={state.tokens}
+      marks={state.marks}
+      messages={state.messages}
       campaigns={campaigns.map((campaign) => ({
         id: campaign.id,
         name: campaign.name,
@@ -83,6 +50,7 @@ export default async function MasterTablePage() {
           speed: character.speed,
         })),
       }))}
+      enemies={enemies}
     />
   )
 }

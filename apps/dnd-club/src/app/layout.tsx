@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { SessionProvider } from "next-auth/react"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { isTestUser } from "@/lib/table-access"
 import "./globals.css"
 import Link from "next/link"
 import SignOutButton from "@/components/signout-button"
@@ -75,6 +76,11 @@ export default async function RootLayout({
   const navActions = session?.user ? (
     <>
       <OnlineIndicator users={onlineUsers} />
+      {isTestUser(session.user) && (
+        <Link href="/table/play" className="text-sm font-semibold text-amber-300 hover:text-amber-100 transition">
+          Стол героя
+        </Link>
+      )}
       <Link href="/guide" className="text-sm text-slate-400 hover:text-white transition">Гайд</Link>
       {(session.user.role === "admin" || session.user.role === "sadmin") && (
         <Link href="/admin" className="text-sm text-slate-400 hover:text-white transition">Админ</Link>

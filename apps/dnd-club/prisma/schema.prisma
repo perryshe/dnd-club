@@ -40,6 +40,7 @@ model User {
   reviewedReports SessionReport[] @relation("reportReviewer")
   xpEvents        XpEvent[] @relation("xpCreator")
   tableMessages   TableMessage[]
+  tableMarks      GameMapMark[]
   actionLogs      ActionLog[]
 
   @@map("users")
@@ -100,6 +101,8 @@ model Character {
   inventory        Json     @default("[]")
   notes            String   @default("")
   backstory        String   @default("")
+  isEnemy          Boolean  @default(false) @map("is_enemy")
+  enemyKind        String   @default("") @map("enemy_kind")
   statsChangedAt   DateTime? @map("stats_changed_at")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
@@ -359,11 +362,14 @@ model GameTable {
   cols       Int      @default(24)
   rows       Int      @default(16)
   cellSize   Int      @default(48) @map("cell_size")
+  /** Раскрашенные клетки: ключ "x:y" → "wall" | "difficult" | "trap" | "pit". */
+  terrain    Json     @default("{}")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   campaign Campaign?      @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   tokens   GameToken[]
   messages TableMessage[]
+  marks    GameMapMark[]
 
   @@map("game_tables")
 }
@@ -383,6 +389,11 @@ model GameToken {
   actionUsed  Boolean  @default(false) @map("action_used")
   bonusUsed   Boolean  @default(false) @map("bonus_used")
   note        String   @default("")
+  isEnemy     Boolean  @default(false) @map("is_enemy")
+  /** Сколько характеристик врага раскрыто игрокам: 0 / 5 / 20 / 50 / 70 / 95. */
+  revealLevel Int      @default(0) @map("reveal_level")
+  /** Пройденные клетки за ход для дорожки из бусинок: [{x,y}, ...]. */
+  trail       Json     @default("[]")
   createdAt   DateTime @default(now()) @map("created_at")
 
   table     GameTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
@@ -390,6 +401,24 @@ model GameToken {
 
   @@unique([tableId, characterId])
   @@map("game_tokens")
+}
+
+model GameMapMark {
+  id         String   @id @default(cuid())
+  tableId    String   @map("table_id")
+  userId     String   @map("user_id")
+  authorName String   @map("author_name")
+  x          Int
+  y          Int
+  icon       String   @default("📍")
+  note       String   @default("")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  table GameTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tableId])
+  @@map("game_map_marks")
 }
 
 model TableMessage {
