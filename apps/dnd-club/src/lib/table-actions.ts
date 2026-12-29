@@ -8,7 +8,7 @@ import type { Character } from "@prisma/client"
 import { canOpenTablePlay } from "@/lib/table-access"
 import { applyDiceToMessage, formatDiceLine, rollDiceExpression } from "@/lib/table-dice"
 import { cellKey, findPath, parseTerrain, parseTrail } from "@/lib/table-pathfinding"
-import { DEFAULT_TABLE_LAYOUT, TABLE_ID } from "@/lib/table-types"
+import { DEFAULT_TABLE_LAYOUT, TERRAIN_INFO, TABLE_ID, isHiddenTerrain } from "@/lib/table-types"
 import type {
   EnemyInfo,
   MarkData,
@@ -24,9 +24,23 @@ import type {
 const COLORS = ["amber", "cyan", "emerald", "rose", "violet", "orange", "lime", "sky"]
 const MAX_REVEAL = 95
 const VALID_REVEAL = new Set([0, 5, 20, 50, 70, 95])
-const VALID_TERRAIN = new Set<TerrainKind>(["wall", "difficult", "trap", "pit"])
+const VALID_TERRAIN = new Set<TerrainKind>(["wall", "cover", "difficult", "trap", "pit"])
 const VALID_SPAWN = new Set<SpawnKind>(["hero", "enemy"])
 const MESSAGE_HISTORY = 500
+
+function parseRevealedCells(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const result: string[] = []
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue
+    const parts = entry.split(":")
+    if (parts.length !== 2) continue
+    const x = Number(parts[0])
+    const y = Number(parts[1])
+    if (Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0) result.push(cellKey(x, y))
+  }
+  return Array.from(new Set(result))
+}
 
 async function requireSAdmin() {
   const session = await auth()
@@ -216,6 +230,17 @@ async function loadState(tableId: string, forMaster: boolean) {
     }),
   ])
 
+  const fullTerrain = parseTerrain(table.terrain)
+  const revealedCells = parseRevealedCells(table.revealedCells)
+  // Герои видят стены/объекты и укрытия всегда, а болото/ловушки/ямы — только после осмотра и клика мастера.
+  const visibleTerrain = forMaster
+    ? fullTerrain
+    : Object.fromEntries(
+        Object.entries(fullTerrain).filter(
+          ([key, kind]) => !isHiddenTerrain(kind) || revealedCells.includes(key),
+        ),
+      )
+
   const tableData: TableData = {
     id: table.id,
     campaignId: table.campaignId,
@@ -226,7 +251,9 @@ async function loadState(tableId: string, forMaster: boolean) {
     cols: table.cols,
     rows: table.rows,
     cellSize: table.cellSize,
-    terrain: parseTerrain(table.terrain),
+    terrain: visibleTerrain,
+    revealedCells: forMaster ? revealedCells : revealedCells.filter((key) => key in visibleTerrain),
+    inspected: table.inspectionRound === table.round,
     spawnPoints: spawnRows
       .filter((point): point is typeof point & { kind: SpawnKind } => VALID_SPAWN.has(point.kind as SpawnKind))
       .map(
@@ -259,6 +286,7 @@ async function loadState(tableId: string, forMaster: boolean) {
       dashUsed: token.dashUsed,
       actionUsed: token.actionUsed,
       bonusUsed: token.bonusUsed,
+      hasBonusAction: token.character?.hasBonusAction ?? false,
       note: token.note,
       isEnemy: token.isEnemy,
       revealLevel: token.revealLevel,
@@ -472,6 +500,7 @@ export async function paintTableCells(
   const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
   if (!table) throw new Error("Стол не найден")
   const terrain = parseTerrain(table.terrain)
+  const revealed = new Set(parseRevealedCells(table.revealedCells))
   for (const update of updates) {
     const x = Math.round(Number(update.x))
     const y = Math.round(Number(update.y))
@@ -479,28 +508,133 @@ export async function paintTableCells(
       continue
     }
     const key = cellKey(x, y)
-    if (update.terrain === null) delete terrain[key]
-    else if (VALID_TERRAIN.has(update.terrain)) terrain[key] = update.terrain
+    if (update.terrain === null) {
+      delete terrain[key]
+      revealed.delete(key)
+    } else if (VALID_TERRAIN.has(update.terrain)) {
+      terrain[key] = update.terrain
+      if (!isHiddenTerrain(update.terrain)) revealed.delete(key)
+    }
   }
-  await prisma.gameTable.update({ where: { id: tableId }, data: { terrain } })
+  await prisma.gameTable.update({
+    where: { id: tableId },
+    data: { terrain, revealedCells: Array.from(revealed) },
+  })
   await revalidateTable()
 }
 
 /** Очистить раскраску cells (все или только выбранный тип местности). */
 export async function clearTableTerrain(tableId: string, kind?: TerrainKind | "all") {
   await requireSAdmin()
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
+  if (!table) throw new Error("Стол не найден")
+  const terrain = parseTerrain(table.terrain)
+  const revealed = new Set(parseRevealedCells(table.revealedCells))
   if (!kind || kind === "all") {
-    await prisma.gameTable.update({ where: { id: tableId }, data: { terrain: {} } })
+    await prisma.gameTable.update({ where: { id: tableId }, data: { terrain: {}, revealedCells: [] } })
   } else {
-    const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
-    if (!table) throw new Error("Стол не найден")
-    const terrain = parseTerrain(table.terrain)
     for (const [key, value] of Object.entries(terrain)) {
-      if (value === kind) delete terrain[key]
+      if (value === kind) {
+        delete terrain[key]
+        revealed.delete(key)
+      }
     }
-    await prisma.gameTable.update({ where: { id: tableId }, data: { terrain } })
+    await prisma.gameTable.update({
+      where: { id: tableId },
+      data: { terrain, revealedCells: Array.from(revealed) },
+    })
   }
   await revalidateTable()
+}
+
+/** Герой осматривается: разрешает мастеру раскрывать скрытые объекты в этом раунде. */
+export async function heroInspect(tableId: string = TABLE_ID): Promise<{ ok: boolean; message: string }> {
+  const session = await requireTableViewer()
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
+  if (!table) return { ok: false, message: "Стол не найден" }
+  const own = await prisma.gameToken.findFirst({
+    where: {
+      tableId,
+      isEnemy: false,
+      character: { userId: session.user.id! },
+    },
+    select: { name: true },
+  })
+  const authorName = session.user.name || session.user.schoolNick || "Герой"
+  await prisma.gameTable.update({ where: { id: tableId }, data: { inspectionRound: table.round } })
+  await prisma.tableMessage.create({
+    data: {
+      tableId,
+      userId: session.user.id!,
+      authorName,
+      body: `🔍 ${own?.name ?? authorName} осматривается: ищет болото, ловушки и ямы. Мастер может раскрыть замеченные объекты кликом по клетке.`,
+    },
+  })
+  await revalidateTable(tableId)
+  return { ok: true, message: "Осмотр объявлен. Мастер теперь может раскрыть скрытые объекты кликом по клетке." }
+}
+
+/** Мастер кликом по объекту показывает или скрывает его для героев (после их осмотра). */
+export async function toggleTerrainReveal(
+  tableId: string,
+  x: number,
+  y: number,
+): Promise<{ ok: boolean; message: string; revealed: boolean }> {
+  await requireSAdmin()
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
+  if (!table) return { ok: false, message: "Стол не найден", revealed: false }
+  const safeX = Math.round(Number(x))
+  const safeY = Math.round(Number(y))
+  if (!Number.isInteger(safeX) || !Number.isInteger(safeY) || safeX < 0 || safeY < 0 || safeX >= table.cols || safeY >= table.rows) {
+    return { ok: false, message: "Клетка вне карты", revealed: false }
+  }
+  if (table.inspectionRound !== table.round) {
+    return { ok: false, message: "Сначала герой должен нажать «🔍 Осмотреться» в этом раунде.", revealed: false }
+  }
+  const terrain = parseTerrain(table.terrain)
+  const key = cellKey(safeX, safeY)
+  const kind = terrain[key]
+  if (!kind || !isHiddenTerrain(kind)) {
+    return { ok: false, message: "В этой клетке нет скрытого объекта (болото, ловушка или яма).", revealed: false }
+  }
+  const revealed = new Set(parseRevealedCells(table.revealedCells))
+  const isNowVisible = !revealed.has(key)
+  if (isNowVisible) revealed.add(key)
+  else revealed.delete(key)
+  await prisma.gameTable.update({ where: { id: tableId }, data: { revealedCells: Array.from(revealed) } })
+  await revalidateTable(tableId)
+  return {
+    ok: true,
+    revealed: isNowVisible,
+    message: isNowVisible
+      ? `${TERRAIN_INFO[kind].title} в кл. ${safeX + 1}:${safeY + 1} показан героям.`
+      : `${TERRAIN_INFO[kind].title} в кл. ${safeX + 1}:${safeY + 1} снова скрыт от героев.`,
+  }
+}
+
+/** Мастер раскрывает или скрывает все скрытые объекты сразу (после осмотра героев). */
+export async function setAllTerrainRevealed(
+  tableId: string = TABLE_ID,
+  revealedAll: boolean,
+): Promise<{ ok: boolean; message: string }> {
+  await requireSAdmin()
+  const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
+  if (!table) return { ok: false, message: "Стол не найден" }
+  if (revealedAll && table.inspectionRound !== table.round) {
+    return { ok: false, message: "Сначала герой должен нажать «🔍 Осмотреться» в этом раунде." }
+  }
+  const terrain = parseTerrain(table.terrain)
+  const keys = revealedAll
+    ? Object.entries(terrain)
+        .filter(([, kind]) => isHiddenTerrain(kind))
+        .map(([key]) => key)
+    : []
+  await prisma.gameTable.update({ where: { id: tableId }, data: { revealedCells: keys } })
+  await revalidateTable(tableId)
+  return {
+    ok: true,
+    message: revealedAll ? `Показаны все скрытые объекты (${keys.length}).` : "Все скрытые объекты снова спрятаны.",
+  }
 }
 
 /** Очистить элементы стола одного типа одним кликом. */

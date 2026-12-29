@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Crosshair, MapPin, RefreshCw, Ruler, Skull, Trash2 } from "lucide-react"
+import { ArrowLeft, Crosshair, Dices, MapPin, RefreshCw, Ruler, Search, Skull, Trash2, Users, ZoomIn } from "lucide-react"
 import {
   addMapMark,
   getPlayTableState,
   getTableRevision,
+  heroInspect,
   moveOwnToken,
   nextTurn,
   removeMapMark,
@@ -18,7 +19,7 @@ import {
 } from "@/lib/table-actions"
 import TableBoard, { type BrushTool } from "@/components/table-board"
 import TableChat from "@/components/table-chat"
-import { DicePanel, TurnPanel } from "@/components/table-side-panels"
+import { CollapsiblePanel, DicePanel, PagedList, TurnPanel } from "@/components/table-side-panels"
 import {
   remainingFeet,
   tokenColors,
@@ -29,7 +30,8 @@ import {
 } from "@/lib/table-types"
 
 const MARK_ICONS = ["📍", "❗", "💎", "🚪", "🔥", "🗝️", "👣", "⚔️"]
-type SideTab = "heroes" | "enemies" | "dice"
+const VIEW_SCALE_KEY = "d21-play-view-scale"
+const VIEW_SCALE_STEPS = [0.5, 0.65, 0.8, 1, 1.2, 1.45, 1.75, 2]
 
 function rulerFeet(points: { x: number; y: number }[]) {
   return points
@@ -67,11 +69,30 @@ export default function PlayClient({
   })
   const [notice, setNotice] = useState("")
   const [saving, setSaving] = useState(false)
-  const [sideTab, setSideTab] = useState<SideTab>("heroes")
   const [rulerEnabled, setRulerEnabled] = useState(false)
   const [rulerPoints, setRulerPoints] = useState<{ x: number; y: number }[]>([])
+  const [viewScale, setViewScale] = useState(1)
 
   const revisionRef = useRef(initialTable.revision)
+
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(VIEW_SCALE_KEY))
+      if (Number.isFinite(saved) && saved >= 0.5 && saved <= 2) setViewScale(saved)
+    } catch {
+      /* игнорируем недоступное хранилище */
+    }
+  }, [])
+
+  function changeViewScale(next: number) {
+    const clamped = Math.min(2, Math.max(0.5, Math.round(next * 100) / 100))
+    setViewScale(clamped)
+    try {
+      window.localStorage.setItem(VIEW_SCALE_KEY, String(clamped))
+    } catch {
+      /* игнорируем недоступное хранилище */
+    }
+  }
 
   const ownTokens = tokens.filter(
     (token) => !token.isEnemy && token.characterId && ownCharacterIds.includes(token.characterId),
@@ -83,6 +104,8 @@ export default function PlayClient({
     ? tokens.find((token) => token.id === tableState.activeTokenId) ?? null
     : null
   const isMyTurn = !!activeToken && ownTokenIds.includes(activeToken.id)
+  const showBonus = isMyTurn && !!activeToken?.hasBonusAction && !activeToken.bonusUsed
+  const visibleTable: TableData = { ...tableState, mapScale: tableState.mapScale * viewScale }
 
   const refresh = useCallback(async () => {
     try {
@@ -135,9 +158,15 @@ export default function PlayClient({
     await refresh()
   }
 
+  async function handleInspect() {
+    const result = await heroInspect(tableState.id)
+    setNotice(result.message)
+    await refresh()
+  }
+
   return (
     <main className="min-h-screen bg-slate-950 text-white">
-      <div className="mx-auto max-w-[1900px] px-4 py-6">
+      <div className="mx-auto max-w-[1900px] px-3 py-4 sm:px-4 sm:py-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <Link
@@ -149,10 +178,22 @@ export default function PlayClient({
             </Link>
             <h1 className="text-2xl font-black text-amber-100">Стол героя</h1>
             <p className="text-xs text-slate-500">
-              Вы двигаете только своего героя в свой ход, бросаете кубики и меряете расстояние линейкой.
+              Вы двигаете только своего героя в свой ход, осматриваетесь, бросаете кубики и подстраиваете масштаб под экран.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleInspect}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs transition ${
+                tableState.inspected
+                  ? "border-emerald-600/70 bg-emerald-950/40 text-emerald-200"
+                  : "border-cyan-700/60 bg-cyan-950/40 text-cyan-200 hover:border-cyan-500"
+              }`}
+            >
+              <Search size={13} />
+              {tableState.inspected ? "Осмотрелся ✓" : "🔍 Осмотреться"}
+            </button>
             <button
               type="button"
               onClick={refresh}
@@ -167,20 +208,34 @@ export default function PlayClient({
         {isMyTurn && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-500/70 bg-cyan-950/50 px-4 py-2.5">
             <div className="text-sm font-black text-cyan-100">✨ Ваш ход! Раунд {tableState.round}</div>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await nextTurn(tableState.id)
-                  await refresh()
-                } catch (err) {
-                  setNotice(err instanceof Error ? err.message : "Не удалось передать ход")
-                }
-              }}
-              className="rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-cyan-500"
-            >
-              Завершить мой ход →
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {showBonus && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await toggleActionUsed(activeToken.id, "bonusUsed")
+                    await refresh()
+                  }}
+                  className="rounded-lg border border-amber-400/80 bg-amber-700/30 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-700/50"
+                >
+                  ⚡ Бонусное действие доступно · отметить
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await nextTurn(tableState.id)
+                    await refresh()
+                  } catch (err) {
+                    setNotice(err instanceof Error ? err.message : "Не удалось передать ход")
+                  }
+                }}
+                className="rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-cyan-500"
+              >
+                Завершить мой ход →
+              </button>
+            </div>
           </div>
         )}
 
@@ -193,14 +248,14 @@ export default function PlayClient({
           </div>
         )}
 
-        <div className="flex flex-row items-start gap-3">
-          {/* Чат всегда отдельной колонкой слева */}
-          <aside className="sticky top-4 w-[200px] shrink-0 self-start sm:w-[250px] xl:w-[290px]">
+        <div className="flex flex-col items-start gap-3 lg:flex-row">
+          {/* Чат отдельной колонкой слева, на телефоне — под столом */}
+          <aside className="order-2 w-full shrink-0 lg:sticky lg:top-4 lg:order-1 lg:w-[200px] xl:w-[250px] 2xl:w-[290px]">
             <TableChat messages={messages} onSend={handleSend} />
           </aside>
 
           {/* Стол по центру */}
-          <div className="min-w-0 flex-1">
+          <div className="order-1 w-full min-w-0 flex-1 lg:order-2">
             <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-200">
@@ -218,7 +273,7 @@ export default function PlayClient({
                   )}
                 </div>
                 <span className="text-[11px] text-slate-500">
-                  Сетка {tableState.cols}×{tableState.rows} · {tableState.mapScale.toFixed(2)}× · 1 клетка = 5 фт
+                  Сетка {tableState.cols}×{tableState.rows} · {viewScale.toFixed(2)}× от стола · 1 клетка = 5 фт
                 </span>
               </div>
 
@@ -306,7 +361,7 @@ export default function PlayClient({
               </div>
 
               <TableBoard
-                table={tableState}
+                table={visibleTable}
                 tokens={tokens}
                 marks={marks}
                 mode="play"
@@ -333,25 +388,70 @@ export default function PlayClient({
                   setNotice(result.message)
                   if (result.ok) await refresh()
                 }}
+                onToggleBonusAction={async (tokenId) => {
+                  await toggleActionUsed(tokenId, "bonusUsed")
+                  await refresh()
+                }}
               />
+
+              {/* Масштаб под свой экран: отдельная строка с крупными + / −, не мешает инструментам и прокрутке */}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                  <ZoomIn size={13} className="text-cyan-300" />
+                  <span>Масштаб под экран</span>
+                  <span className="font-mono text-cyan-200">{Math.round(viewScale * 100)}%</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label="Уменьшить масштаб"
+                    onClick={() => {
+                      const prev = [...VIEW_SCALE_STEPS].reverse().find((step) => step < viewScale - 0.01)
+                      changeViewScale(prev ?? VIEW_SCALE_STEPS[0])
+                    }}
+                    className="h-8 w-10 rounded-lg border border-slate-700 bg-slate-900 text-base font-bold text-slate-200 transition hover:border-cyan-500 active:bg-slate-800"
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => changeViewScale(1)}
+                    className="h-8 rounded-lg border border-slate-700 px-2 text-[11px] text-slate-400 transition hover:border-cyan-500"
+                  >
+                    100%
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Увеличить масштаб"
+                    onClick={() => {
+                      const next = VIEW_SCALE_STEPS.find((step) => step > viewScale + 0.01)
+                      changeViewScale(next ?? VIEW_SCALE_STEPS[VIEW_SCALE_STEPS.length - 1])
+                    }}
+                    className="h-8 w-10 rounded-lg border border-slate-700 bg-slate-900 text-base font-bold text-slate-200 transition hover:border-cyan-500 active:bg-slate-800"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
 
               <p className="mt-2 text-[11px] text-slate-500">
                 {rulerEnabled
                   ? "Линейка: кликайте клетки, чтобы проложить отрезки; «Стереть» убирает последнюю точку, «Очистить» — всю линию."
                   : brush === "mark"
                     ? "Кликните клетку, чтобы оставить отметку. Свою отметку можно убрать повторным кликом."
-                    : "Выберите своего героя и кликните клетку: бусинки покажут дорожку движения. Враги открываются мастером по порогам 5/20/50/70/95%."}
+                    : "Катите стол пальцем или ползунком, кликайте клетку для движения. Болото, ловушки и ямы появятся после «🔍 Осмотреться» и клика мастера; враги открываются по порогам 5/20/50/70/95%."}
               </p>
             </section>
           </div>
 
-          {/* Все подменю справа от стола */}
-          <aside className="sticky top-4 w-[290px] shrink-0 self-start space-y-3 xl:w-[340px]">
-            <section className="rounded-xl border border-cyan-900/60 bg-slate-900/80 p-3">
-              <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-cyan-200">
-                <Crosshair size={15} className="text-cyan-400" />
-                Очередь хода
-              </div>
+          {/* Очередь хода первой, затем остальные сворачиваемые подменю без полос прокрутки */}
+          <aside className="order-3 w-full shrink-0 space-y-2 lg:sticky lg:top-4 lg:w-[290px] xl:w-[340px]">
+            <CollapsiblePanel
+              title="Очередь хода"
+              icon={<Crosshair size={15} className="text-cyan-400" />}
+              badge={`Раунд ${tableState.round}`}
+              defaultOpen
+            >
               <TurnPanel
                 table={tableState}
                 tokens={tokens}
@@ -370,122 +470,87 @@ export default function PlayClient({
                   await refresh()
                 }}
               />
-            </section>
+            </CollapsiblePanel>
 
-            <section className="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
-              <div className="mb-2 flex gap-1 overflow-x-auto pb-1">
-                {(
-                  [
-                    ["heroes", "Мои герои"],
-                    ["enemies", "Существа"],
-                    ["dice", "Кубики"],
-                  ] as [SideTab, string][]
-                ).map(([id, label]) => (
+            <CollapsiblePanel
+              title="Мои герои"
+              icon={<Users size={15} className="text-cyan-400" />}
+              badge={String(ownTokens.length)}
+            >
+              <PagedList
+                items={ownTokens}
+                pageSize={6}
+                empty={
+                  <p className="text-xs text-slate-500">
+                    Ваш персонаж ещё не выставлен на стол. Мастер добавит его в начале сессии.
+                  </p>
+                }
+                renderItem={(token) => (
                   <button
-                    key={id}
                     type="button"
-                    onClick={() => setSideTab(id)}
-                    className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                      sideTab === id
-                        ? "border-amber-400 bg-amber-700/30 text-amber-100"
-                        : "border-slate-700 bg-slate-950/60 text-slate-400 hover:text-white"
+                    onClick={() => setSelectedId(token.id)}
+                    className={`flex w-full items-center gap-2 rounded-lg border p-2 text-left ${
+                      selectedOwn?.id === token.id
+                        ? "border-amber-500/70 bg-amber-950/20"
+                        : "border-slate-700 bg-slate-950/50"
                     }`}
                   >
-                    {label}
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 ${
+                        tokenColors[token.color] ?? tokenColors.amber
+                      }`}
+                    >
+                      {token.avatarUrl ? (
+                        <img src={token.avatarUrl} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="text-xs font-black">{token.name.charAt(0)}</span>
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-semibold text-slate-100">{token.name}</span>
+                      <span className="block text-[10px] text-slate-400">
+                        иниц. {token.initiative} · кл. {token.x + 1}:{token.y + 1} · осталось {remainingFeet(token)} фт
+                      </span>
+                    </span>
                   </button>
-                ))}
-              </div>
+                )}
+              />
+            </CollapsiblePanel>
 
-              {sideTab === "heroes" && (
-                <div>
-                  <div className="mb-2 text-xs font-semibold text-cyan-200">Ваши герои ({ownTokens.length})</div>
-                  {ownTokens.length === 0 ? (
-                    <p className="text-xs text-slate-500">
-                      Ваш персонаж ещё не выставлен на стол. Мастер добавит его в начале сессии.
-                    </p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {ownTokens.map((token) => (
-                        <div
-                          key={token.id}
-                          className={`rounded-lg border p-2 ${
-                            selectedOwn?.id === token.id
-                              ? "border-amber-500/70 bg-amber-950/20"
-                              : "border-slate-700 bg-slate-950/50"
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setSelectedId(token.id)}
-                            className="flex w-full items-center gap-2 text-left"
-                          >
-                            <span
-                              className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 ${
-                                tokenColors[token.color] ?? tokenColors.amber
-                              }`}
-                            >
-                              {token.avatarUrl ? (
-                                <img src={token.avatarUrl} alt="" className="h-full w-full object-cover" />
-                              ) : (
-                                <span className="text-xs font-black">{token.name.charAt(0)}</span>
-                              )}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-xs font-semibold text-slate-100">{token.name}</span>
-                              <span className="block text-[10px] text-slate-400">
-                                иниц. {token.initiative} · кл. {token.x + 1}:{token.y + 1} · осталось{" "}
-                                {remainingFeet(token)} фт
-                              </span>
-                            </span>
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {sideTab === "enemies" && (
-                <div>
-                  <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-rose-200">
-                    <Skull size={14} className="text-rose-400" />
-                    Существа на карте ({enemyTokens.length})
+            <CollapsiblePanel
+              title="Существа"
+              icon={<Skull size={15} className="text-rose-400" />}
+              badge={String(enemyTokens.length)}
+            >
+              <PagedList
+                items={enemyTokens}
+                pageSize={8}
+                empty={<p className="text-xs text-slate-500">Мастер пока не выставил врагов.</p>}
+                renderItem={(token) => (
+                  <div className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950/50 px-2 py-1 text-xs">
+                    <span className="truncate text-slate-200">
+                      {token.revealLevel >= 5 ? token.name : "Неизвестное существо"}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-rose-300">
+                      {token.revealLevel >= 20 && token.enemy
+                        ? `${token.enemy.hp}/${token.enemy.maxHp} HP`
+                        : `${token.revealLevel}%`}
+                    </span>
                   </div>
-                  {enemyTokens.length === 0 ? (
-                    <p className="text-xs text-slate-500">Мастер пока не выставил врагов.</p>
-                  ) : (
-                    <ul className="max-h-[380px] space-y-1 overflow-y-auto pr-1">
-                      {enemyTokens.map((token) => (
-                        <li
-                          key={token.id}
-                          className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950/50 px-2 py-1 text-xs"
-                        >
-                          <span className="truncate text-slate-200">
-                            {token.revealLevel >= 5 ? token.name : "Неизвестное существо"}
-                          </span>
-                          <span className="shrink-0 font-mono text-[10px] text-rose-300">
-                            {token.revealLevel >= 20 && token.enemy
-                              ? `${token.enemy.hp}/${token.enemy.maxHp} HP`
-                              : `${token.revealLevel}%`}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
+                )}
+              />
+            </CollapsiblePanel>
 
-              {sideTab === "dice" && (
-                <DicePanel
-                  busy={saving}
-                  onRoll={async (expression, label) => {
-                    const result = await rollDice(tableState.id, expression, label)
-                    setNotice(result.message)
-                    await refresh()
-                  }}
-                />
-              )}
-            </section>
+            <CollapsiblePanel title="Кубики" icon={<Dices size={15} className="text-amber-300" />}>
+              <DicePanel
+                busy={saving}
+                onRoll={async (expression, label) => {
+                  const result = await rollDice(tableState.id, expression, label)
+                  setNotice(result.message)
+                  await refresh()
+                }}
+              />
+            </CollapsiblePanel>
           </aside>
         </div>
       </div>

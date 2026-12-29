@@ -138,6 +138,7 @@ export async function createCharacter(slug: string, formData: FormData) {
       speed: getNum("speed", 30, 0),
       proficiencyBonus: getNum("proficiencyBonus", 2, 1),
       inspiration: formData.get("inspiration") === "on",
+      hasBonusAction: formData.get("hasBonusAction") === "on",
       hitDice: getStr("hitDice", "d10"),
       hitDiceTotal: getNum("hitDiceTotal", 1, 1),
       stats,
@@ -243,6 +244,9 @@ export async function updateCharacter(characterId: string, formData: FormData) {
       speed: getNum("speed", 30, 0),
       proficiencyBonus: getNum("proficiencyBonus", 2, 1),
       inspiration: formData.get("inspiration") === "on",
+      ...(formData.has("hasBonusAction") || formData.has("hasBonusActionSet")
+        ? { hasBonusAction: formData.get("hasBonusAction") === "on" }
+        : {}),
       hitDice: getStr("hitDice", "d10"),
       hitDiceTotal: getNum("hitDiceTotal", 1, 1),
       stats,

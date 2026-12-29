@@ -7,6 +7,7 @@ import {
   REVEAL_LABELS,
   TERRAIN_INFO,
   abilityMod,
+  isHiddenTerrain,
   remainingFeet,
   revealEnemy,
   tokenColors,
@@ -18,7 +19,7 @@ import {
   type TokenTrailPoint,
 } from "@/lib/table-types"
 
-export type BrushTool = TerrainKind | "erase" | "mark" | "pan" | "place" | "spawn-hero" | "spawn-enemy" | null
+export type BrushTool = TerrainKind | "erase" | "reveal" | "mark" | "pan" | "place" | "spawn-hero" | "spawn-enemy" | null
 
 type BoardProps = {
   table: TableData
@@ -37,6 +38,7 @@ type BoardProps = {
   onCellClick: (x: number, y: number) => void
   onSelectToken: (token: TokenData) => void
   onPaintCell?: (x: number, y: number) => void
+  onRevealCell?: (x: number, y: number) => void
   onSpawnCell?: (kind: SpawnKind, x: number, y: number) => void
   onMarkCell?: (x: number, y: number) => void
   onRemoveMark?: (markId: string) => void
@@ -44,6 +46,7 @@ type BoardProps = {
   onSetReveal?: (tokenId: string, level: number) => void
   onSetHp?: (tokenId: string, hp: number) => void
   onToggleDash?: (tokenId: string) => void
+  onToggleBonusAction?: (tokenId: string) => void
   onRemoveToken?: (tokenId: string) => void
 }
 
@@ -86,6 +89,7 @@ export default function TableBoard({
   onCellClick,
   onSelectToken,
   onPaintCell,
+  onRevealCell,
   onSpawnCell,
   onMarkCell,
   onRemoveMark,
@@ -93,13 +97,19 @@ export default function TableBoard({
   onSetReveal,
   onSetHp,
   onToggleDash,
+  onToggleBonusAction,
   onRemoveToken,
 }: BoardProps) {
-  const { cols, rows, cellSize, mapScale, mapX, mapY, terrain, spawnPoints } = table
+  const { cols, rows, cellSize, mapScale, mapX, mapY, terrain, revealedCells, spawnPoints } = table
   const width = cols * cellSize
   const height = rows * cellSize
-  const viewportWidth = Math.max(width, width * mapScale + Math.max(0, mapX)) + 12
-  const viewportHeight = Math.max(height, height * mapScale + Math.max(0, mapY)) + 12
+  // Сдвиг влево/вверх тоже должен быть доступен прокруткой на телефоне.
+  const offsetX = Math.max(0, -mapX)
+  const offsetY = Math.max(0, -mapY)
+  const shiftX = mapX + offsetX
+  const shiftY = mapY + offsetY
+  const viewportWidth = offsetX + Math.max(width, width * mapScale + Math.max(0, mapX)) + 12
+  const viewportHeight = offsetY + Math.max(height, height * mapScale + Math.max(0, mapY)) + 12
 
   const painting = useRef(false)
   const spawnedInStroke = useRef<Set<string>>(new Set())
@@ -124,7 +134,14 @@ export default function TableBoard({
   const isMaster = mode === "master"
   const popupOrSelectedId = popupTokenId ?? selectedId
   const selected = popupHidden ? null : tokens.find((token) => token.id === popupOrSelectedId) ?? null
-  const canPaint = isMaster && (brush === "wall" || brush === "difficult" || brush === "trap" || brush === "pit" || brush === "erase")
+  const canPaint =
+    isMaster &&
+    (brush === "wall" ||
+      brush === "cover" ||
+      brush === "difficult" ||
+      brush === "trap" ||
+      brush === "pit" ||
+      brush === "erase")
   const spawnKind: SpawnKind | null =
     isMaster && brush === "spawn-hero" ? "hero" : isMaster && brush === "spawn-enemy" ? "enemy" : null
   const canSpawn = spawnKind !== null && !!onSpawnCell
@@ -192,6 +209,10 @@ export default function TableBoard({
       onRulerPoint(cell.x, cell.y)
       return
     }
+    if (brush === "reveal" && onRevealCell) {
+      onRevealCell(cell.x, cell.y)
+      return
+    }
     if (brush === "mark" && onMarkCell) {
       onMarkCell(cell.x, cell.y)
       return
@@ -201,20 +222,25 @@ export default function TableBoard({
 
   const popupLeft = selected
     ? Math.min(
-        Math.max(8, (selected.x + 0.5) * cellSize * mapScale + mapX + cellSize * mapScale * 0.6),
+        Math.max(8, (selected.x + 0.5) * cellSize * mapScale + shiftX + cellSize * mapScale * 0.6),
         Math.max(8, viewportWidth - 300),
       )
     : 0
   const popupTop = selected
     ? Math.min(
-        Math.max(8, (selected.y + 0.5) * cellSize * mapScale + mapY - 40),
+        Math.max(8, (selected.y + 0.5) * cellSize * mapScale + shiftY - 40),
         Math.max(8, viewportHeight - 360),
       )
     : 0
 
+  const nativeTouchScroll = !isMaster || (!canPaint && !canSpawn && brush !== "pan")
+
   return (
-    <div className="max-h-[70vh] w-full overflow-auto rounded-lg border border-slate-800 bg-slate-950">
-      <div className="mx-auto" style={{ width: viewportWidth, height: viewportHeight, position: "relative" }}>
+    <div
+      className="h-[min(68vh,620px)] min-h-[260px] w-full overflow-auto overscroll-contain rounded-lg border border-slate-800 bg-slate-950"
+      style={{ WebkitOverflowScrolling: "touch" }}
+    >
+      <div className="relative" style={{ width: viewportWidth, height: viewportHeight }}>
         <div
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -226,7 +252,9 @@ export default function TableBoard({
               ? "cursor-grab active:cursor-grabbing"
               : rulerEnabled
                 ? "cursor-copy"
-                : canPaint || canSpawn
+                : brush === "reveal"
+                  ? "cursor-pointer"
+                  : canPaint || canSpawn
                   ? "cursor-cell"
                   : brush === "mark"
                     ? "cursor-copy"
@@ -235,8 +263,9 @@ export default function TableBoard({
           style={{
             width,
             height,
-            transform: `translate(${mapX}px, ${mapY}px) scale(${mapScale})`,
+            transform: `translate(${shiftX}px, ${shiftY}px) scale(${mapScale})`,
             transformOrigin: "top left",
+            touchAction: nativeTouchScroll ? "pan-x pan-y" : "none",
           }}
         >
           {table.mapUrl ? (
@@ -269,11 +298,14 @@ export default function TableBoard({
             if (x < 0 || y < 0 || x >= cols || y >= rows) return null
             const info = TERRAIN_INFO[kind]
             if (!info) return null
+            const revealed = isMaster && isHiddenTerrain(kind) && revealedCells.includes(key)
             return (
               <div
                 key={key}
-                title={`${info.title}: ${info.hint}`}
-                className={`pointer-events-none absolute flex items-center justify-center border ${info.cellClass}`}
+                title={`${info.title}: ${info.hint}${isMaster && isHiddenTerrain(kind) ? revealed ? " · раскрыто героям" : " · скрыто от героев" : ""}`}
+                className={`pointer-events-none absolute flex items-center justify-center border ${info.cellClass} ${
+                  revealed ? "ring-2 ring-cyan-300/80" : ""
+                }`}
                 style={{
                   left: x * cellSize,
                   top: y * cellSize,
@@ -283,6 +315,14 @@ export default function TableBoard({
                 }}
               >
                 <span className="opacity-75">{info.short}</span>
+                {revealed && (
+                  <span
+                    className="absolute -right-0.5 -top-0.5 rounded-full bg-cyan-900 px-0.5 text-[8px] leading-tight text-cyan-100"
+                    title="Раскрыто героям"
+                  >
+                    👁
+                  </span>
+                )}
               </div>
             )
           })}
@@ -500,6 +540,14 @@ export default function TableBoard({
                     {token.initiative}
                   </span>
                 )}
+                {isActiveTurn && token.hasBonusAction && !token.bonusUsed && (
+                  <span
+                    title="Бонусное действие доступно"
+                    className="absolute -bottom-1 -left-1 flex h-4 items-center rounded-full border border-amber-300 bg-amber-950 px-1 text-[9px] font-bold text-amber-200"
+                  >
+                    ⚡
+                  </span>
+                )}
                 {token.isEnemy && token.enemy && token.revealLevel >= 20 && token.enemy.maxHp > 0 && (
                   <span className="absolute -bottom-1 left-1/2 h-1.5 w-4/5 -translate-x-1/2 overflow-hidden rounded-full bg-slate-900 ring-1 ring-slate-700">
                     <span
@@ -556,6 +604,7 @@ export default function TableBoard({
                 onSetReveal={onSetReveal}
                 onSetHp={onSetHp}
                 onToggleDash={onToggleDash}
+                onToggleBonusAction={onToggleBonusAction}
                 onRemoveToken={onRemoveToken}
               />
             ) : (
@@ -575,6 +624,21 @@ export default function TableBoard({
                         {selected.dashUsed ? "Отменить рывок" : "Объявить рывок"}
                       </button>
                     )}
+                    {selected.hasBonusAction &&
+                      selected.id === activeTokenId &&
+                      (isMaster || ownerTokenIds.includes(selected.id)) && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleBonusAction?.(selected.id)}
+                          className={`rounded border px-2 py-1 text-[11px] transition ${
+                            selected.bonusUsed
+                              ? "border-rose-700/60 bg-rose-950/40 text-rose-200"
+                              : "border-amber-400/70 bg-amber-700/25 text-amber-100"
+                          }`}
+                        >
+                          {selected.bonusUsed ? "⚡ Бонусное действие потрачено" : "⚡ Бонусное действие доступно"}
+                        </button>
+                      )}
                   </>
                 )}
                 {isMaster && onRemoveToken && (
@@ -601,6 +665,7 @@ function MasterEnemyPopup({
   onSetReveal,
   onSetHp,
   onToggleDash,
+  onToggleBonusAction,
   onRemoveToken,
 }: {
   token: TokenData
@@ -608,6 +673,7 @@ function MasterEnemyPopup({
   onSetReveal?: (tokenId: string, level: number) => void
   onSetHp?: (tokenId: string, hp: number) => void
   onToggleDash?: (tokenId: string) => void
+  onToggleBonusAction?: (tokenId: string) => void
   onRemoveToken?: (tokenId: string) => void
 }) {
   const enemy = token.enemy!

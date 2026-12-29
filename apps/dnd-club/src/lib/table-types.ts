@@ -11,9 +11,16 @@ export const DEFAULT_TABLE_LAYOUT = {
   mapY: 0,
 }
 
-export type TerrainKind = "wall" | "difficult" | "trap" | "pit"
+export type TerrainKind = "wall" | "cover" | "difficult" | "trap" | "pit"
 export type TerrainMap = Record<string, TerrainKind>
 export type SpawnKind = "hero" | "enemy"
+
+/** Болото, ловушки и ямы герои видят только после осмотра и клика мастера. */
+export const HIDDEN_TERRAIN = new Set<TerrainKind>(["difficult", "trap", "pit"])
+
+export function isHiddenTerrain(kind: TerrainKind): boolean {
+  return HIDDEN_TERRAIN.has(kind)
+}
 
 export type SpawnPointData = {
   id: string
@@ -27,30 +34,37 @@ export const TERRAIN_INFO: Record<
   { title: string; short: string; hint: string; badge: string; cellClass: string }
 > = {
   wall: {
-    title: "Стена",
-    short: "✕",
-    hint: "Непроходимо",
+    title: "Стена / объект",
+    short: "🏠",
+    hint: "Объект (дом и т.п.), полное укрытие, непроходимо",
     badge: "bg-slate-900/85 border-slate-500 text-slate-300",
-    cellClass: "bg-slate-800/85 border-slate-500/70",
+    cellClass: "bg-slate-800/90 border-slate-400/80",
+  },
+  cover: {
+    title: "Укрытие",
+    short: "🛡",
+    hint: "Полуукрытие: +2 КД и +2 к спасброскам Ловкости; проходимо",
+    badge: "bg-sky-950/80 border-sky-500 text-sky-200",
+    cellClass: "bg-sky-900/45 border-sky-400/70",
   },
   difficult: {
-    title: "Трудная местность",
+    title: "Болото / трудная местность",
     short: "≈",
-    hint: "10 фт за клетку",
+    hint: "10 фт за клетку (скрыто до осмотра)",
     badge: "bg-amber-950/80 border-amber-600 text-amber-200",
     cellClass: "bg-amber-900/35 border-amber-500/50",
   },
   trap: {
     title: "Ловушка",
     short: "⚡",
-    hint: "1d6 урона при входе",
+    hint: "1d6 урона при входе (скрыто до осмотра)",
     badge: "bg-rose-950/80 border-rose-600 text-rose-200",
     cellClass: "bg-rose-900/40 border-rose-500/60",
   },
   pit: {
     title: "Яма",
     short: "▼",
-    hint: "Падение, непроходимо",
+    hint: "Падение, непроходимо (скрыто до осмотра)",
     badge: "bg-purple-950/80 border-purple-600 text-purple-200",
     cellClass: "bg-purple-950/60 border-purple-500/60",
   },
@@ -79,6 +93,8 @@ export type TableData = {
   rows: number
   cellSize: number
   terrain: TerrainMap
+  revealedCells: string[]
+  inspected: boolean
   spawnPoints: SpawnPointData[]
   turnIndex: number
   round: number
@@ -129,6 +145,7 @@ export type TokenData = {
   dashUsed: boolean
   actionUsed: boolean
   bonusUsed: boolean
+  hasBonusAction: boolean
   note: string
   isEnemy: boolean
   revealLevel: number

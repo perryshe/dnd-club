@@ -1,8 +1,9 @@
 ﻿"use client";
 
-import { useState, useTransition, useRef, useEffect } from "react";
+import { createContext, useContext, useState, useTransition, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import {
   updateCharacter,
   deleteCharacter,
@@ -84,6 +85,54 @@ function parseSheet(sheet: Record<string, any>, field: string, def: any = {}) {
   return sheet?.[field] ?? def;
 }
 
+const HeroAccentContext = createContext("border-amber-500/30");
+
+/** Вынесены из тела компонента: иначе при каждом вводе символа инпуты пересоздавались и теряли текст. */
+function Section({
+  title,
+  defaultOpen = false,
+  extra,
+  children,
+}: {
+  title: string
+  defaultOpen?: boolean
+  extra?: React.ReactNode
+  children: React.ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const accentBorder = useContext(HeroAccentContext);
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) setOpen(true);
+  }, []);
+  return (
+    <div className={"bg-slate-800/50 rounded-xl p-4 border " + accentBorder}>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="flex flex-1 items-center justify-between text-base font-bold text-amber-400 bg-transparent border-none cursor-pointer"
+        >
+          <span>{title}</span>
+          <span className={"ml-2 text-slate-500 transition-transform duration-200 " + (open ? "rotate-180" : "")}>
+            &#9660;
+          </span>
+        </button>
+        {extra}
+      </div>
+      {open && <div className="mt-3">{children}</div>}
+    </div>
+  );
+}
+
+function Modifier({ val }: { val: number }) {
+  return (
+    <span className={"text-lg font-bold " + (val >= 0 ? "text-green-400" : "text-red-400")}>
+      {formatMod(val)}
+    </span>
+  );
+}
+
 export default function MobileCharacterSheet(props: Props) {
   const { character, isOwner, isAdmin, accentColor, accentBorder, heroStars } = props;
   const isDesktop = props.variant === "desktop";
@@ -142,6 +191,7 @@ export default function MobileCharacterSheet(props: Props) {
   const [speed, setSpeed] = useState<number>(character.speed || 30);
   const [pb, setPb] = useState<number>(character.proficiencyBonus || 2);
   const [inspiration, setInspiration] = useState(character.inspiration || false);
+  const [hasBonusAction, setHasBonusAction] = useState(character.hasBonusAction || false);
   const [hitDice, setHitDice] = useState(character.hitDice || "d10");
   const [hitDiceTotal, setHitDiceTotal] = useState(character.hitDiceTotal || 1);
   const [deathSaveSuccesses, setDeathSaveSuccesses] = useState(sheet.deathSaveSuccesses ?? 0);
@@ -248,6 +298,7 @@ export default function MobileCharacterSheet(props: Props) {
     fd.set("speed", String(speed));
     fd.set("proficiencyBonus", String(pb));
     if (inspiration) fd.set("inspiration", "on");
+    fd.set("hasBonusAction", hasBonusAction ? "on" : "");
     fd.set("hitDice", hitDice);
     fd.set("hitDiceTotal", String(hitDiceTotal));
     fd.set("deathSaveSuccesses", String(deathSaveSuccesses));
@@ -295,56 +346,11 @@ export default function MobileCharacterSheet(props: Props) {
   const inputClass =
     "w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none text-sm";
   const labelClass = "text-xs text-slate-400 block mb-1";
-  const sectionClass = "bg-slate-800/50 rounded-xl p-4 border " + accentBorder;
 
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const currentWeight = inventoryWeight(inventory, gold);
   const encumbrance = encumbranceStatus(stats.str, currentWeight);
   const moveSpeed = effectiveSpeed(speed, stats.str, currentWeight);
 
-  function toggleSection(key: string) {
-    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
-  }
-
-  function Section({
-    title,
-    defaultOpen = false,
-    extra,
-    children,
-  }: {
-    title: string
-    defaultOpen?: boolean
-    extra?: React.ReactNode
-    children: React.ReactNode
-  }) {
-    const isOpen = openSections[title] ?? (defaultOpen || isDesktop);
-    return (
-      <div className={sectionClass}>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => toggleSection(title)}
-            aria-expanded={isOpen}
-            className="flex flex-1 items-center justify-between text-base font-bold text-amber-400 bg-transparent border-none cursor-pointer"
-          >
-            <span>{title}</span>
-            <span className={"ml-2 text-slate-500 transition-transform duration-200 " + (isOpen ? "rotate-180" : "")}>
-              &#9660;
-            </span>
-          </button>
-          {extra}
-        </div>
-        {isOpen && <div className="mt-3">{children}</div>}
-      </div>
-    );
-  }
-
-  function Modifier({ val }: { val: number }) {
-    return (
-      <span className={"text-lg font-bold " + (val >= 0 ? "text-green-400" : "text-red-400")}>
-        {formatMod(val)}
-      </span>
-    );
-  }
   function renderStatsTab() {
     return (
       <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
@@ -611,6 +617,19 @@ export default function MobileCharacterSheet(props: Props) {
                 </button>
               ) : (
                 <div className="text-lg font-bold">{inspiration ? "Yes" : "No"}</div>
+              )}
+            </div>
+            <div>
+              <label className={labelClass}>Бонусное действие</label>
+              {canEdit ? (
+                <button
+                  onClick={() => setHasBonusAction(!hasBonusAction)}
+                  className={"w-full py-2 rounded-lg text-sm font-semibold transition " + (hasBonusAction ? "bg-cyan-600 text-white" : "bg-slate-700 text-slate-400")}
+                >
+                  {hasBonusAction ? "Есть" : "Нет"}
+                </button>
+              ) : (
+                <div className="text-lg font-bold">{hasBonusAction ? "Есть" : "Нет"}</div>
               )}
             </div>
           </div>
@@ -910,6 +929,7 @@ export default function MobileCharacterSheet(props: Props) {
   }
   if (isDesktop) {
     return (
+      <HeroAccentContext.Provider value={accentBorder}>
       <div className="text-white">
         <div className="sticky top-0 z-30 -mx-4 mb-5 border-b border-slate-800 bg-slate-900/95 px-4 py-3 backdrop-blur">
           <div className="flex flex-wrap items-center gap-3">
@@ -957,12 +977,21 @@ export default function MobileCharacterSheet(props: Props) {
         {activeTab === "spells" && renderSpellsTab()}
         {activeTab === "details" && renderDetailsTab()}
       </div>
+      </HeroAccentContext.Provider>
     );
   }
 
   return (
+    <HeroAccentContext.Provider value={accentBorder}>
     <div className="min-h-screen bg-slate-900 text-white flex flex-col pb-16">
       <div ref={headerRef} className="sticky top-0 z-30 bg-slate-900/95 border-b border-slate-800 px-4 py-3">
+        <Link
+          href={`/${character.campaign?.slug ?? ""}`}
+          className="mb-2 inline-flex items-center gap-1.5 text-sm font-semibold text-amber-300 hover:text-amber-100 transition"
+        >
+          <ArrowLeft size={16} />
+          К кампании
+        </Link>
         <div className="flex items-center justify-between">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
@@ -1042,5 +1071,6 @@ export default function MobileCharacterSheet(props: Props) {
         </div>
       </div>
     </div>
+    </HeroAccentContext.Provider>
   );
 }

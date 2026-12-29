@@ -92,6 +92,8 @@ model Character {
   speed            Int      @default(30)
   proficiencyBonus Int      @default(2) @map("proficiency_bonus")
   inspiration      Boolean  @default(false)
+  /** Есть ли у героя бонусное действие в ходу (показывается на карте в его ход). */
+  hasBonusAction   Boolean  @default(false) @map("has_bonus_action")
   hitDice          String   @default("d10") @map("hit_dice")
   hitDiceTotal     Int      @default(1) @map("hit_dice_total")
   stats            Json     @default("{}")
@@ -362,8 +364,12 @@ model GameTable {
   cols       Int      @default(21)
   rows       Int      @default(16)
   cellSize   Int      @default(48) @map("cell_size")
-  /** Раскрашенные клетки: ключ "x:y" → "wall" | "difficult" | "trap" | "pit". */
+  /** Раскрашенные клетки: ключ "x:y" → "wall" | "cover" | "difficult" | "trap" | "pit". */
   terrain    Json     @default("{}")
+  /** Клетки скрытых объектов (болото, ловушка, яма), раскрытые мастером для героев. */
+  revealedCells  Json     @default("[]") @map("revealed_cells")
+  /** Раунд, в котором герой последний раз осматривался: без осмотра объекты не раскрываются. */
+  inspectionRound Int     @default(0) @map("inspection_round")
   /** Индекс активного токена в очереди инициативы и номер раунда. */
   turnIndex  Int      @default(0) @map("turn_index")
   round      Int      @default(1)

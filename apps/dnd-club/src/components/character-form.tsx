@@ -418,6 +418,14 @@ export default function CharacterForm({
             </label>
           </div>
           <div>
+            <label className={labelClass}>Бонусное действие</label>
+            <input name="hasBonusActionSet" type="hidden" value="1" />
+            <label className="flex items-center gap-2 mt-2 cursor-pointer">
+              <input name="hasBonusAction" type="checkbox" defaultChecked={character?.hasBonusAction ?? false} className="w-5 h-5 accent-cyan-500" />
+              <span className="text-sm text-slate-300">Есть в ходу</span>
+            </label>
+          </div>
+          <div>
             <label className={labelClass}>Кость хитов</label>
             <input name="hitDice" className={inputClass} value={hitDice} onChange={(e) => setHitDice(e.target.value)} placeholder="к8, к10, к12..." />
           </div>

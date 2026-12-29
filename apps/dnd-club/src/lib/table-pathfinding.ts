@@ -1,6 +1,6 @@
 import type { TerrainKind, TerrainMap, TokenTrailPoint } from "@/lib/table-types"
 
-const VALID_TERRAIN = new Set<TerrainKind>(["wall", "difficult", "trap", "pit"])
+const VALID_TERRAIN = new Set<TerrainKind>(["wall", "cover", "difficult", "trap", "pit"])
 
 export function cellKey(x: number, y: number): string {
   return `${x}:${y}`
