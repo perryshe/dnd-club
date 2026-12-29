@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { ChevronDown, ChevronUp, Send, Trash2 } from "lucide-react"
+import { useDesktopOpen } from "@/components/use-desktop-open"
 import type { MessageData } from "@/lib/table-types"
 
 /** Чат отдельной колонкой слева: новое сообщение сверху, без внутренней полосы прокрутки. */
@@ -14,7 +15,7 @@ export default function TableChat({
   onSend: (formData: FormData) => Promise<void>
   onClear?: () => Promise<void>
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useDesktopOpen()
   const [visibleCount, setVisibleCount] = useState(6)
   const newestFirst = [...messages].reverse()
   const visible = newestFirst.slice(0, visibleCount)

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react"
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Dices, Swords } from "lucide-react"
 import { DICE_PRESETS } from "@/lib/table-dice"
+import { useDesktopOpen } from "@/components/use-desktop-open"
 import type { TableData, TokenData } from "@/lib/table-types"
 
 const DICE_LABELS = ["", "Инициатива", "Атака", "Урон", "Проверка", "Спасбросок"]
@@ -13,15 +14,21 @@ export function CollapsiblePanel({
   icon,
   badge,
   defaultOpen = false,
+  autoOpenDesktop = false,
   children,
 }: {
   title: string
   icon?: ReactNode
   badge?: ReactNode
   defaultOpen?: boolean
+  /** На десктопе открыта по умолчанию, на телефоне свёрнута. */
+  autoOpenDesktop?: boolean
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(defaultOpen)
+  const [manualOpen, setManualOpen] = useState(defaultOpen)
+  const [desktopOpen, setDesktopOpen] = useDesktopOpen()
+  const open = autoOpenDesktop ? desktopOpen : manualOpen
+  const setOpen = autoOpenDesktop ? setDesktopOpen : setManualOpen
   return (
     <section className="rounded-xl border border-slate-800 bg-slate-900/80">
       <button

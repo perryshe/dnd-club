@@ -267,6 +267,7 @@ export default function PlayClient({
               title="Поле боя"
               icon={<MapPin size={15} className="text-amber-400" />}
               badge={activeToken ? `Ход: ${ownTokenIds.includes(activeToken.id) ? "ваш" : activeToken.name}` : undefined}
+              autoOpenDesktop
             >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-200">

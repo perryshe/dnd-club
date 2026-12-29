@@ -579,6 +579,7 @@ export default function TableClient({
               title="Карта"
               icon={<MapPin size={15} className="text-amber-400" />}
               badge={selected ? `Выбран: ${selected.name}` : undefined}
+              autoOpenDesktop
             >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-200">
