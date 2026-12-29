@@ -983,7 +983,7 @@ export default function MobileCharacterSheet(props: Props) {
 
   return (
     <HeroAccentContext.Provider value={accentBorder}>
-    <div className="min-h-screen bg-slate-900 text-white flex flex-col pb-16">
+    <div className="min-h-screen bg-slate-900 text-white flex flex-col">
       <div ref={headerRef} className="sticky top-0 z-30 bg-slate-900/95 border-b border-slate-800 px-4 py-3">
         <Link
           href={`/${character.campaign?.slug ?? ""}`}
@@ -1035,6 +1035,26 @@ export default function MobileCharacterSheet(props: Props) {
             )}
           </div>
         </div>
+        <div className="mt-2 flex border-t border-slate-800 pt-1">
+          {(Object.keys(TAB_LABELS) as Tab[]).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              title={TAB_LABELS[tab]}
+              aria-label={TAB_LABELS[tab]}
+              className={
+                "flex-1 py-1.5 rounded-lg text-center text-xs font-bold transition " +
+                (activeTab === tab
+                  ? "text-amber-300 bg-amber-600/25 border border-amber-500/60"
+                  : "text-slate-500 hover:text-slate-300")
+              }
+            >
+              {TAB_ICONS[tab]}
+              <span className="hidden sm:inline ml-1 text-[11px] font-semibold">{TAB_LABELS[tab]}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="flex-1 px-4 py-4">
@@ -1049,26 +1069,6 @@ export default function MobileCharacterSheet(props: Props) {
         {activeTab === "abilities" && renderAbilitiesTab()}
         {activeTab === "spells" && renderSpellsTab()}
         {activeTab === "details" && renderDetailsTab()}
-      </div>
-
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 border-t border-slate-800">
-        <div className="flex">
-          {(Object.keys(TAB_LABELS) as Tab[]).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={
-                "flex-1 py-3 text-center text-xs font-semibold transition " +
-                (activeTab === tab
-                  ? "text-amber-400 border-t-2 border-amber-400 bg-slate-800/50"
-                  : "text-slate-500 hover:text-slate-300")
-              }
-            >
-              <div className="text-base">{TAB_ICONS[tab]}</div>
-              <div>{TAB_LABELS[tab]}</div>
-            </button>
-          ))}
-        </div>
       </div>
     </div>
     </HeroAccentContext.Provider>

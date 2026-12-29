@@ -1,10 +1,10 @@
 "use client"
 
-import { useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import CatalogPicker from "@/components/catalog-picker"
 import SortToggle, { sortByMode, useSortMode } from "@/components/sort-toggle"
-import type { CatalogAbility } from "@/lib/catalog-types"
-import { abilityEffectLabel, type CharacterAbility } from "@/lib/character-abilities"
+import { ABILITY_EFFECT_STATS, type CatalogAbility } from "@/lib/catalog-types"
+import { abilityEffectLabel, abilityEffectPatch, type CharacterAbility } from "@/lib/character-abilities"
 
 type Props = {
   abilities: CharacterAbility[]
@@ -19,9 +19,62 @@ function makeId() {
     : `ab-${Math.random().toString(36).slice(2)}`
 }
 
+/** Числовое поле эффекта: черновик хранится до blur/Enter, чтобы не дёргались значения формы. */
+function EffectValueInput({
+  value,
+  disabled,
+  onCommit,
+}: {
+  value: number
+  disabled: boolean
+  onCommit: (next: number) => void
+}) {
+  const [draft, setDraft] = useState(String(value))
+  useEffect(() => setDraft(String(value)), [value])
+
+  function commit() {
+    const parsed = Number(draft)
+    const next = Number.isFinite(parsed) ? Math.max(-999, Math.min(999, Math.round(parsed))) : 0
+    setDraft(String(next))
+    if (next !== value) onCommit(next)
+  }
+
+  return (
+    <input
+      type="number"
+      value={draft}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault()
+          commit()
+          e.currentTarget.blur()
+        }
+      }}
+      aria-label="Значение эффекта"
+      className="w-20 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none text-sm disabled:opacity-40"
+    />
+  )
+}
+
 export default function AbilityEditor({ abilities, onChange, onApplyEffect, catalogAbilities = [] }: Props) {
   const sort = useSortMode()
   const shown = useMemo(() => sortByMode(abilities, sort), [abilities, sort])
+
+  /** Откатить прежний эффект умения и применить новый. */
+  function applyEffectDelta(prev: CharacterAbility, next: { effectStat: string; effectValue: number }) {
+    if (!onApplyEffect) return
+    const before = abilityEffectPatch(prev.effectStat, prev.effectValue)
+    const after = abilityEffectPatch(next.effectStat, next.effectValue)
+    for (const [key, delta] of Object.entries(before)) {
+      onApplyEffect(key.startsWith("stat:") ? key.slice(5) : key, -delta)
+    }
+    for (const [key, delta] of Object.entries(after)) {
+      onApplyEffect(key.startsWith("stat:") ? key.slice(5) : key, delta)
+    }
+  }
 
   function addFromCatalog(entry: CatalogAbility) {
     const exists = abilities.find((a) => a.name.trim().toLowerCase() === entry.name.trim().toLowerCase())
@@ -47,10 +100,19 @@ export default function AbilityEditor({ abilities, onChange, onApplyEffect, cata
   }
 
   function update(id: string, patch: Partial<CharacterAbility>) {
-    onChange(abilities.map((a) => (a.id === id ? { ...a, ...patch } : a)))
+    const prev = abilities.find((a) => a.id === id)
+    if (prev && ("effectStat" in patch || "effectValue" in patch)) {
+      applyEffectDelta(prev, {
+        effectStat: patch.effectStat ?? prev.effectStat,
+        effectValue: patch.effectValue ?? prev.effectValue,
+      })
+    }
+    onChange(abilities.map((a) => (a.id === id ? { ...a, ...patch, effectValue: patch.effectStat === "" ? 0 : (patch.effectValue ?? a.effectValue) } : a)))
   }
 
   function remove(id: string) {
+    const prev = abilities.find((a) => a.id === id)
+    if (prev) applyEffectDelta(prev, { effectStat: "", effectValue: 0 })
     onChange(abilities.filter((a) => a.id !== id))
   }
 
@@ -112,6 +174,25 @@ export default function AbilityEditor({ abilities, onChange, onApplyEffect, cata
                 rows={2}
                 className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none text-sm resize-y"
               />
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <span>Меняет характеристику:</span>
+                <select
+                  value={a.effectStat}
+                  onChange={(e) => update(a.id, { effectStat: e.target.value })}
+                  aria-label="Характеристика, которую меняет умение"
+                  className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none text-sm"
+                >
+                  {ABILITY_EFFECT_STATS.map((stat) => (
+                    <option key={stat.value} value={stat.value}>{stat.label}</option>
+                  ))}
+                </select>
+                <EffectValueInput
+                  value={a.effectValue}
+                  disabled={!a.effectStat}
+                  onCommit={(next) => update(a.id, { effectValue: next })}
+                />
+                {effect && <span className="text-emerald-300">{effect} применится к листу</span>}
+              </div>
             </div>
           )
         })}

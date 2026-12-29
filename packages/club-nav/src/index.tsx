@@ -273,16 +273,15 @@ export default function ClubNav({ active, dndClubUrl, activeHref, t21Url, examUr
                       <span className="text-xs">ИИ</span>
                     </a>
                   )}
+                  {actions && (
+                    <div className="border-t border-slate-700 px-3 py-2 flex flex-col items-start gap-2">
+                      {actions}
+                    </div>
+                  )}
                 </div>
               </>
             )}
           </div>
-
-          {actions && (
-            <div className="flex items-center gap-2 shrink-0">
-              {actions}
-            </div>
-          )}
         </div>
       </div>
 

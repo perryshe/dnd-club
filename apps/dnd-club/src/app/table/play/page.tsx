@@ -33,6 +33,7 @@ export default async function TablePlayPage() {
       messages={state.messages}
       ownCharacterIds={ownCharacters.map((character) => character.id)}
       userId={session.user.id}
+      isMaster={session.user.role === "sadmin"}
     />
   )
 }

@@ -206,7 +206,7 @@ function maskEnemyForPlayer(enemy: EnemyInfo, revealLevel: number): EnemyInfo {
   return base
 }
 
-async function loadState(tableId: string, forMaster: boolean) {
+async function loadState(tableId: string, forMaster: boolean, viewerUserId?: string) {
   const table = await prisma.gameTable.findUnique({ where: { id: tableId } })
   if (!table) throw new Error("Стол не найден")
   const [tokenRows, marks, messages, spawnRows] = await Promise.all([
@@ -290,7 +290,11 @@ async function loadState(tableId: string, forMaster: boolean) {
       note: token.note,
       isEnemy: token.isEnemy,
       revealLevel: token.revealLevel,
-      trail: parseTrail(token.trail),
+      // Игрок видит только свою дорожку (до следующего хода) и дорожки врагов (до следующего раунда).
+      trail:
+        forMaster || token.isEnemy || (!!viewerUserId && token.character?.userId === viewerUserId)
+          ? parseTrail(token.trail)
+          : [],
       initiative: token.initiative,
       enemy: enemy ? (forMaster ? enemy : maskEnemyForPlayer(enemy, token.revealLevel)) : null,
     }
@@ -333,10 +337,10 @@ export async function getMasterTableState(tableId: string) {
   return loadState(tableId, true)
 }
 
-/** Состояние стола для героя (враги скрыты согласно проценту раскрытия). */
+/** Состояние стола для героя (враги скрыты согласно проценту раскрытия, дорожки других героев не видны). */
 export async function getPlayTableState(tableId: string) {
-  await requireTableViewer()
-  return loadState(tableId, false)
+  const session = await requireTableViewer()
+  return loadState(tableId, false, session.user.id ?? undefined)
 }
 
 type PlacementOptions = { x?: number; y?: number; random?: boolean; excludeTokenId?: string }
@@ -1117,11 +1121,17 @@ async function setTurnIndex(tableId: string, nextIndex: number, nextRound: numbe
   if (order.length === 0) return
   const index = modulo(nextIndex, order.length)
   if (resetAll) {
+    // Новый раунд: сбрасываем движение и все дорожки, включая врагов.
     await prisma.gameToken.updateMany({
       where: { tableId },
       data: { movedFeet: 0, dashUsed: false, actionUsed: false, bonusUsed: false, trail: [] },
     })
   } else {
+    // Дорожки героев живут до следующего хода; дорожки врагов — до следующего раунда.
+    await prisma.gameToken.updateMany({
+      where: { tableId, isEnemy: false },
+      data: { trail: [] },
+    })
     await resetTokenTurn(order[index])
   }
   await prisma.gameTable.update({ where: { id: tableId }, data: { turnIndex: index, round: Math.max(1, nextRound) } })
@@ -1194,6 +1204,14 @@ export async function toggleActionUsed(tokenId: string, field: "actionUsed" | "b
   const isMaster = session.user?.role === "sadmin"
   const isOwn = !token.isEnemy && !!token.character && token.character.userId === session.user?.id
   if (!isMaster && !isOwn) return
+  if (!isMaster) {
+    const table = await prisma.gameTable.findUnique({
+      where: { id: token.tableId },
+      select: { turnIndex: true },
+    })
+    const turnBlock = table ? await checkActiveTurn(token.tableId, table.turnIndex, token.id) : null
+    if (turnBlock) return
+  }
   await prisma.gameToken.update({ where: { id: tokenId }, data: { [field]: !token[field] } })
   await revalidateTable(token.tableId)
 }

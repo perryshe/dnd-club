@@ -46,6 +46,7 @@ export default function PlayClient({
   messages: initialMessages,
   ownCharacterIds,
   userId,
+  isMaster,
 }: {
   table: TableData
   tokens: TokenData[]
@@ -53,6 +54,7 @@ export default function PlayClient({
   messages: MessageData[]
   ownCharacterIds: string[]
   userId: string
+  isMaster: boolean
 }) {
   const router = useRouter()
   const [tableState, setTableState] = useState(initialTable)
@@ -104,6 +106,7 @@ export default function PlayClient({
     ? tokens.find((token) => token.id === tableState.activeTokenId) ?? null
     : null
   const isMyTurn = !!activeToken && ownTokenIds.includes(activeToken.id)
+  const canPassTurn = isMaster || isMyTurn
   const showBonus = isMyTurn && !!activeToken?.hasBonusAction && !activeToken.bonusUsed
   const visibleTable: TableData = { ...tableState, mapScale: tableState.mapScale * viewScale }
 
@@ -205,9 +208,13 @@ export default function PlayClient({
           </div>
         </div>
 
-        {isMyTurn && (
+        {canPassTurn && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-500/70 bg-cyan-950/50 px-4 py-2.5">
-            <div className="text-sm font-black text-cyan-100">✨ Ваш ход! Раунд {tableState.round}</div>
+            <div className="text-sm font-black text-cyan-100">
+              {isMyTurn
+                ? `✨ Ваш ход! Раунд ${tableState.round}`
+                : `Мастер · сейчас ход: ${activeToken?.name ?? "никто"} (раунд ${tableState.round})`}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               {showBonus && (
                 <button
@@ -233,7 +240,7 @@ export default function PlayClient({
                 }}
                 className="rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-cyan-500"
               >
-                Завершить мой ход →
+                {isMyTurn ? "Завершить мой ход →" : "Передать ход →"}
               </button>
             </div>
           </div>
@@ -439,7 +446,7 @@ export default function PlayClient({
                   ? "Линейка: кликайте клетки, чтобы проложить отрезки; «Стереть» убирает последнюю точку, «Очистить» — всю линию."
                   : brush === "mark"
                     ? "Кликните клетку, чтобы оставить отметку. Свою отметку можно убрать повторным кликом."
-                    : "Катите стол пальцем или ползунком, кликайте клетку для движения. Болото, ловушки и ямы появятся после «🔍 Осмотреться» и клика мастера; враги открываются по порогам 5/20/50/70/95%."}
+                    : "Катите стол пальцем или ползунком, кликайте клетку для движения только в свой ход (передать ход можно кнопкой выше). Видна только ваша дорожка до следующего хода и дорожки врагов до следующего раунда. Болото, ловушки и ямы появятся после «🔍 Осмотреться» и клика мастера."}
               </p>
             </section>
           </div>
@@ -455,7 +462,7 @@ export default function PlayClient({
               <TurnPanel
                 table={tableState}
                 tokens={tokens}
-                isMaster={false}
+                isMaster={isMaster}
                 canAdvance={isMyTurn}
                 onNextTurn={async () => {
                   try {
