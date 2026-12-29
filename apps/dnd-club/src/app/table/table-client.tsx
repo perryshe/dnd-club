@@ -575,11 +575,13 @@ export default function TableClient({
 
           {/* Стол строго по центру между чатом и подменю */}
           <div className="order-1 w-full min-w-0 flex-1 lg:order-2">
-            <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+            <CollapsiblePanel
+              title="Карта"
+              icon={<MapPin size={15} className="text-amber-400" />}
+              badge={selected ? `Выбран: ${selected.name}` : undefined}
+            >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-200">
-                  <MapPin size={15} className="text-amber-400" />
-                  Карта
                   {selected && (
                     <span className="rounded-full border border-amber-700/60 bg-amber-950/50 px-2 py-0.5 text-[11px] text-amber-200">
                       Выбран: {selected.name}
@@ -753,7 +755,7 @@ export default function TableClient({
                     ? `${BRUSHES.find((item) => item.id === brush)?.hint}. Зажмите и ведите мышью, чтобы обработать несколько клеток.`
                     : "Выберите героя и кликните клетку. Путь строится по клеткам, объезжая стены, объекты и ямы; укрытия проходимы, ловушки наносят 1d6, болото стоит 10 фт."}
               </p>
-            </section>
+            </CollapsiblePanel>
           </div>
 
           {/* Очередь хода первой, затем остальные сворачиваемые подменю без полос прокрутки */}
@@ -762,7 +764,6 @@ export default function TableClient({
               title="Очередь хода"
               icon={<Crosshair size={15} className="text-cyan-400" />}
               badge={`Раунд ${table.round}`}
-              defaultOpen
             >
               <TurnPanel
                 table={table}

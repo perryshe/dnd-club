@@ -32,7 +32,7 @@ export function CollapsiblePanel({
       >
         {icon}
         <span className="min-w-0 flex-1 truncate">{title}</span>
-        {badge && <span className="shrink-0 text-[10px] font-normal text-slate-500">{badge}</span>}
+        {badge && <span className="max-w-[45%] shrink-0 truncate text-[10px] font-normal text-slate-500">{badge}</span>}
         {open ? <ChevronUp size={15} className="shrink-0 text-slate-500" /> : <ChevronDown size={15} className="shrink-0 text-slate-500" />}
       </button>
       {open && <div className="border-t border-slate-800 p-3">{children}</div>}

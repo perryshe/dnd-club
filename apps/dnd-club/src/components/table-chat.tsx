@@ -14,7 +14,7 @@ export default function TableChat({
   onSend: (formData: FormData) => Promise<void>
   onClear?: () => Promise<void>
 }) {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   const [visibleCount, setVisibleCount] = useState(6)
   const newestFirst = [...messages].reverse()
   const visible = newestFirst.slice(0, visibleCount)

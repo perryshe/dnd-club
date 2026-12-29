@@ -263,11 +263,13 @@ export default function PlayClient({
 
           {/* Стол по центру */}
           <div className="order-1 w-full min-w-0 flex-1 lg:order-2">
-            <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+            <CollapsiblePanel
+              title="Поле боя"
+              icon={<MapPin size={15} className="text-amber-400" />}
+              badge={activeToken ? `Ход: ${ownTokenIds.includes(activeToken.id) ? "ваш" : activeToken.name}` : undefined}
+            >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-200">
-                  <MapPin size={15} className="text-amber-400" />
-                  Поле боя
                   {selectedOwn && (
                     <span className="rounded-full border border-amber-700/60 bg-amber-950/50 px-2 py-0.5 text-[11px] text-amber-200">
                       Ваш герой: {selectedOwn.name}
@@ -448,7 +450,7 @@ export default function PlayClient({
                     ? "Кликните клетку, чтобы оставить отметку. Свою отметку можно убрать повторным кликом."
                     : "Катите стол пальцем или ползунком, кликайте клетку для движения только в свой ход (передать ход можно кнопкой выше). Видна только ваша дорожка до следующего хода и дорожки врагов до следующего раунда. Болото, ловушки и ямы появятся после «🔍 Осмотреться» и клика мастера."}
               </p>
-            </section>
+            </CollapsiblePanel>
           </div>
 
           {/* Очередь хода первой, затем остальные сворачиваемые подменю без полос прокрутки */}
@@ -457,7 +459,6 @@ export default function PlayClient({
               title="Очередь хода"
               icon={<Crosshair size={15} className="text-cyan-400" />}
               badge={`Раунд ${tableState.round}`}
-              defaultOpen
             >
               <TurnPanel
                 table={tableState}
