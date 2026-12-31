@@ -3,12 +3,13 @@
 import { useMemo } from "react"
 import NumberField from "@/components/number-field"
 import CatalogPicker from "@/components/catalog-picker"
-import SortToggle, { sortByMode, useSortMode } from "@/components/sort-toggle"
+import SortToggle, { useSortMode } from "@/components/sort-toggle"
 import {
   deriveItemStatsFromNote,
   formatWeight,
-  inventoryWeightWithoutGold,
+  inventoryWeight,
   itemWeight,
+  sortInventoryForCombat,
   type InventoryItem,
 } from "@/lib/inventory"
 import type { CatalogItem } from "@/lib/catalog-types"
@@ -20,10 +21,8 @@ type Props = {
   catalogItems?: CatalogItem[]
   /** Показывать поля оружия (атака/урон). */
   showWeaponFields?: boolean
-  /** @deprecated золото больше не используется */
+  /** Золото в зм: 50 монет = 1 фнт., учитывается в весе переноски. */
   gold?: number
-  /** @deprecated золото больше не используется */
-  onGoldChange?: (value: number) => void
 }
 
 const fieldClass =
@@ -39,7 +38,7 @@ function newItem(): InventoryItem {
   return {
     id: makeId(), name: "", qty: 1, note: "", weight: 0, equipped: false, kind: "other",
     attackAbility: "", damageDice: "", weaponBonus: 0, atkBonus: "", damage: "", damageType: "",
-    ac: 0, dexCap: null, shield: false,
+    ac: 0, dexCap: null, shield: false, attunement: false, bonusToHit: 0, bonusToDc: 0,
   }
 }
 
@@ -49,10 +48,11 @@ export default function InventoryEditor({
   inputClass = fieldClass,
   catalogItems = [],
   showWeaponFields = true,
+  gold = 0,
 }: Props) {
   const sort = useSortMode()
-  const shown = useMemo(() => sortByMode(items, sort), [items, sort])
-  const total = inventoryWeightWithoutGold(items)
+  const shown = useMemo(() => sortInventoryForCombat(items, sort), [items, sort])
+  const total = inventoryWeight(items, gold)
 
   function updateItem(id: string, patch: Partial<InventoryItem>) {
     onItemsChange(items.map((item) => (item.id === id ? { ...item, ...patch } : item)))
@@ -96,6 +96,9 @@ export default function InventoryEditor({
         ac: derived.ac,
         dexCap: derived.dexCap,
         shield: derived.shield,
+        attunement: derived.attunement,
+        bonusToHit: derived.bonusToHit,
+        bonusToDc: derived.bonusToDc,
       },
     ])
   }
@@ -104,7 +107,7 @@ export default function InventoryEditor({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-slate-400">Предметы инвентаря</span>
-        <span className="text-[11px] text-slate-500">Всего: {items.length} · Вес: {formatWeight(total)} фнт.</span>
+        <span className="text-[11px] text-slate-500">Всего: {items.length} · Вес с золотом: {formatWeight(total)} фнт.</span>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -281,15 +284,38 @@ export default function InventoryEditor({
                     <option value="5">+5</option>
                   </select>
                 </div>
+                <p className="col-span-full text-[10px] text-slate-500">Щит — отдельный предмет из каталога (+2 к КД поверх доспеха).</p>
+              </div>
+            )}
+            {(item.kind === "other" || item.attunement || item.bonusToHit || item.bonusToDc) && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <label className="inline-flex items-center gap-2 text-xs text-slate-300 self-end pb-1.5">
                   <input
                     type="checkbox"
-                    checked={item.shield}
-                    onChange={(e) => updateItem(item.id, { shield: e.target.checked })}
-                    className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-cyan-500"
+                    checked={item.attunement}
+                    onChange={(e) => updateItem(item.id, { attunement: e.target.checked })}
+                    className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-purple-500"
                   />
-                  Щит (+2 КД)
+                  Настройка
                 </label>
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Бонус к атаке</label>
+                  <NumberField
+                    allowNegative
+                    value={item.bonusToHit}
+                    onValueChange={(bonusToHit) => updateItem(item.id, { bonusToHit })}
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Бонус к DC</label>
+                  <NumberField
+                    allowNegative
+                    value={item.bonusToDc}
+                    onValueChange={(bonusToDc) => updateItem(item.id, { bonusToDc })}
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
+                  />
+                </div>
               </div>
             )}
             <div className="text-[10px] text-slate-500">

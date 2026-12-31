@@ -22,6 +22,7 @@ interface CharacterData {
   hitDice: string
   hitDiceTotal: number
   equipment: string
+  gold?: number | null
   backstory: string
   notes: string
   stats: Record<string, number>
@@ -233,6 +234,7 @@ function buildPdfData(char: CharacterData): Record<string, string | boolean> {
   d.flaws = sheet.flaws || ""
 
   d.passiveWisdom = String(sheet.passivePerception ?? (10 + abilityModifier(stats.wis ?? 10)))
+  d.gp = String(char.gold ?? "")
   d.equipment = char.equipment || ""
   d.featuresTraits = sheet.featuresAndTraits || ""
 

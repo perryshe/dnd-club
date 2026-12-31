@@ -9,7 +9,7 @@ import NumberField from "@/components/number-field"
 import InventoryEditor from "@/components/inventory-editor"
 import SpellEditor from "@/components/spell-editor"
 import AbilityEditor from "@/components/ability-editor"
-import { normalizeInventory, inventoryWeightWithoutGold, type InventoryItem } from "@/lib/inventory"
+import { inventoryWeight, normalizeInventory, type InventoryItem } from "@/lib/inventory"
 import { carryingCapacity, effectiveSpeed, encumbranceStatus } from "@/lib/encumbrance"
 import { applyAbilityEffect, normalizeAbilities, type CharacterAbility } from "@/lib/character-abilities"
 import type { CatalogAbility, CatalogItem, CatalogSpell } from "@/lib/catalog-types"
@@ -18,14 +18,8 @@ import {
   normalizeSpellEntries,
   type SpellEntry,
 } from "@/lib/dnd-spells"
-import {
-  abilityKeyFromLabel,
-  applyStatBonuses,
-  computeDerivedAc,
-  computeSpellParams,
-  getEquippedBonuses,
-  spellcastingAbilityForClass,
-} from "@/lib/character-derivation"
+import { deriveCharacterSnapshot } from "@/lib/character-derivation"
+import { proficiencyBonusForLevel } from "@/lib/dnd-progression"
 
 const ABILITIES = [
   { label: "СИЛ", name: "str" },
@@ -262,31 +256,34 @@ export default function CharacterForm({
     }
     formData.set("spells", JSON.stringify(spells))
 
-    // Авторасчёт КД и параметров магии по D&D 5e (с учётом экипировки).
-    const equippedBonuses = getEquippedBonuses(inventory, characterAbilities)
-    const effectiveStats = applyStatBonuses(abilityScores, equippedBonuses.statBonus)
-    const charClass = String(formData.get("class") ?? "")
-    const pb = Math.max(1, Math.min(6, Number(formData.get("proficiencyBonus")) || 2))
+    // Авторасчёт бонуса мастерства, КД и параметров магии по единому движку 5e.
+    const level = Math.max(1, Math.min(20, Number(formData.get("level")) || 1))
+    formData.set("proficiencyBonus", String(proficiencyBonusForLevel(level)))
+    const derived = deriveCharacterSnapshot({
+      class: String(formData.get("class") ?? ""),
+      level,
+      ac: Number(formData.get("ac")) || 10,
+      proficiencyBonus: proficiencyBonusForLevel(level),
+      gold,
+      stats: abilityScores,
+      inventory,
+      sheet: {
+        spellcastingAbility: String(formData.get("spellcastingAbility") ?? ""),
+        spellSaveDc: Number(formData.get("spellSaveDc")) || 0,
+        spellAttackBonus: String(formData.get("spellAttackBonus") ?? ""),
+        spellEntries,
+        characterAbilities,
+        acAuto: formData.get("acAuto") === "on",
+        spellAuto: formData.get("spellAuto") === "on",
+      },
+    })
     if (formData.get("spellAuto") === "on") {
-      const ability =
-        abilityKeyFromLabel(String(formData.get("spellcastingAbility") ?? "")) ||
-        spellcastingAbilityForClass(charClass)
-      const params = computeSpellParams(effectiveStats, pb, ability)
-      formData.set("spellcastingAbility", params.spellcastingAbility)
-      formData.set("spellSaveDc", String(params.spellSaveDc))
-      formData.set("spellAttackBonus", params.spellAttackBonus)
+      formData.set("spellcastingAbility", derived.spellcastingAbility)
+      formData.set("spellSaveDc", String(derived.spellSaveDc))
+      formData.set("spellAttackBonus", derived.spellAttackBonus)
     }
     if (formData.get("acAuto") === "on") {
-      const derivedAc = computeDerivedAc({
-        stats: effectiveStats,
-        baseAc: Number(formData.get("ac")) || 10,
-        charClass,
-        inventory,
-        abilities: characterAbilities,
-        bonuses: equippedBonuses,
-        auto: true,
-      })
-      formData.set("ac", String(derivedAc.ac))
+      formData.set("ac", String(derived.ac))
     }
 
     try {
@@ -306,7 +303,7 @@ export default function CharacterForm({
 
   const labelClass = "text-sm text-slate-400 block mb-1"
   const sectionClass = "bg-slate-800/50 rounded-xl p-6"
-  const currentWeight = inventoryWeightWithoutGold(inventory)
+  const currentWeight = inventoryWeight(inventory, gold)
   const encumbrance = encumbranceStatus(abilityScores.str, currentWeight)
   const moveSpeed = effectiveSpeed(speed, abilityScores.str, currentWeight)
 
@@ -670,14 +667,26 @@ export default function CharacterForm({
       <div className={sectionClass}>
         <h2 className="text-lg font-bold mb-4 text-amber-400">Инвентарь</h2>
         <InventoryEditor
-items={inventory}
+          items={inventory}
           onItemsChange={setInventory}
           catalogItems={catalogItems}
+          gold={gold}
         />
       </div>
 
       <div className={sectionClass}>
         <h2 className="text-lg font-bold mb-4 text-amber-400">Снаряжение (текстом)</h2>
+        <div className="mb-3 flex items-center gap-3">
+          <label className="text-sm text-slate-300">Золото (зм.)</label>
+          <NumberField
+            min={0}
+            max={999999}
+            value={gold}
+            onValueChange={setGold}
+            className="w-28 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-yellow-300 font-semibold outline-none focus:border-amber-400"
+          />
+          <span className="text-xs text-slate-500">50 зм = 1 фнт. в переноске</span>
+        </div>
         <textarea name="equipment" rows={4} defaultValue={character?.equipment ?? ""} placeholder="Каждый предмет с новой строки"
           className="w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none resize-none" />
       </div>

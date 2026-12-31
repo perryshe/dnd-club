@@ -9,6 +9,7 @@ import { canOpenTablePlay } from "@/lib/table-access"
 import { applyDiceToMessage, formatDiceLine, rollDiceExpression } from "@/lib/table-dice"
 import { cellKey, findPath, parseTerrain, parseTrail } from "@/lib/table-pathfinding"
 import { DEFAULT_TABLE_LAYOUT, TERRAIN_INFO, TABLE_ID, isHiddenTerrain } from "@/lib/table-types"
+import { deriveCharacterSnapshot } from "@/lib/character-derivation"
 import type {
   EnemyInfo,
   MarkData,
@@ -120,6 +121,15 @@ function toEnemyInfo(character: Character): EnemyInfo {
   const sheet = asRecord(character.sheet)
   const rawAttacks = Array.isArray(sheet.attacks) ? sheet.attacks : []
   const rawInventory = Array.isArray(character.inventory) ? character.inventory : []
+  const derived = deriveCharacterSnapshot(character)
+  const manualAttacks = rawAttacks
+    .filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === "object")
+    .map((entry) => ({
+      name: typeof entry.name === "string" ? entry.name : "Атака",
+      atkBonus: typeof entry.atkBonus === "string" ? entry.atkBonus : "",
+      damage: typeof entry.damage === "string" ? entry.damage : "",
+      type: typeof entry.type === "string" ? entry.type : "",
+    }))
   return {
     id: character.id,
     name: character.name,
@@ -128,24 +138,25 @@ function toEnemyInfo(character: Character): EnemyInfo {
     level: character.level,
     hp: character.hp,
     maxHp: character.maxHp,
-    ac: character.ac,
+    ac: derived.ac,
     speed: character.speed,
     initiative: character.initiative,
-    stats: asRecord(character.stats) as Record<string, number>,
+    stats: derived.effectiveStats,
     sheet: {
-      attacks: rawAttacks
-        .filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === "object")
-        .map((entry) => ({
-          name: typeof entry.name === "string" ? entry.name : "Атака",
-          atkBonus: typeof entry.atkBonus === "string" ? entry.atkBonus : "",
-          damage: typeof entry.damage === "string" ? entry.damage : "",
-          type: typeof entry.type === "string" ? entry.type : "",
+      attacks: [
+        ...derived.weaponAttacks.map((a) => ({
+          name: a.name,
+          atkBonus: a.atkBonus,
+          damage: `${a.damage} ${a.type}`.trim(),
+          type: a.type,
         })),
+        ...manualAttacks,
+      ],
       savingThrows: asRecord(sheet.savingThrows) as Record<string, boolean>,
       skills: asRecord(sheet.skills) as Record<string, boolean>,
-      spellcastingAbility: typeof sheet.spellcastingAbility === "string" ? sheet.spellcastingAbility : "",
-      spellSaveDc: typeof sheet.spellSaveDc === "number" ? sheet.spellSaveDc : 0,
-      spellAttackBonus: typeof sheet.spellAttackBonus === "string" ? sheet.spellAttackBonus : "",
+      spellcastingAbility: derived.spellcastingAbility,
+      spellSaveDc: derived.spellSaveDc,
+      spellAttackBonus: derived.spellAttackBonus,
       featuresAndTraits: typeof sheet.featuresAndTraits === "string" ? sheet.featuresAndTraits : "",
     },
     equipment: character.equipment,

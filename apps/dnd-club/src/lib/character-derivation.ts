@@ -1,6 +1,16 @@
 import { ABILITY_NAMES, abilityModifier, formatMod } from "@/lib/character-utils"
-import { deriveItemStatsFromNote, type InventoryItem } from "@/lib/inventory"
-import type { CharacterAbility } from "@/lib/character-abilities"
+import {
+  deriveItemStatsFromNote,
+  inventoryWeight,
+  isShieldItem,
+  weaponAttackForItem,
+  type InventoryItem,
+  type WeaponAttack,
+} from "@/lib/inventory"
+import { normalizeAbilities, type CharacterAbility } from "@/lib/character-abilities"
+import { normalizeSpellEntries } from "@/lib/dnd-spells"
+import { normalizeInventory } from "@/lib/inventory"
+import { encumbranceStatus, effectiveSpeed } from "@/lib/encumbrance"
 
 export type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha"
 
@@ -43,13 +53,16 @@ export function computeSpellParams(
   stats: Record<string, number>,
   pb: number,
   ability: AbilityKey,
-): { spellcastingAbility: string; spellSaveDc: number; spellAttackBonus: string } {
-  if (!ability) return { spellcastingAbility: "", spellSaveDc: 0, spellAttackBonus: "" }
+  bonuses: { attack?: number; dc?: number } = {},
+): { spellcastingAbility: string; spellSaveDc: number; spellAttackBonus: string; spellAttackBonusValue: number } {
+  if (!ability) return { spellcastingAbility: "", spellSaveDc: 0, spellAttackBonus: "", spellAttackBonusValue: 0 }
   const mod = abilityModifier(stats[ability] ?? 10)
+  const attack = mod + (pb || 0) + (bonuses.attack || 0)
   return {
     spellcastingAbility: ABILITY_NAMES[ability] || ability.toUpperCase(),
-    spellSaveDc: 8 + (pb || 0) + mod,
-    spellAttackBonus: formatMod(mod + (pb || 0)),
+    spellSaveDc: 8 + (pb || 0) + mod + (bonuses.dc || 0),
+    spellAttackBonus: formatMod(attack),
+    spellAttackBonusValue: attack,
   }
 }
 
@@ -58,13 +71,17 @@ export type EquippedBonuses = {
   acFlat: number
   /** Бонусы к характеристикам из описаний экипированных предметов. */
   statBonus: Record<AbilityKey, number>
+  /** Бонус к атаке заклинаний. */
+  spellAttack: number
+  /** Бонус к DC заклинаний. */
+  spellDc: number
   speed: number
   initiative: number
   maxHp: number
   badges: string[]
 }
 
-const BONUS_TARGETS: Record<string, { kind: "stat"; key: AbilityKey; label: string } | { kind: "field"; key: keyof Pick<EquippedBonuses, "acFlat" | "speed" | "initiative" | "maxHp">; label: string }> = {
+const BONUS_TARGETS: Record<string, { kind: "stat"; key: AbilityKey; label: string } | { kind: "field"; key: keyof Pick<EquippedBonuses, "acFlat" | "speed" | "initiative" | "maxHp" | "spellAttack" | "spellDc">; label: string }> = {
   "кд": { kind: "field", key: "acFlat", label: "КД" },
   "классу доспеха": { kind: "field", key: "acFlat", label: "КД" },
   "сил": { kind: "stat", key: "str", label: "СИЛ" },
@@ -85,12 +102,19 @@ const BONUS_TARGETS: Record<string, { kind: "stat"; key: AbilityKey; label: stri
   "максимум хитов": { kind: "field", key: "maxHp", label: "макс. HP" },
   "инициативе": { kind: "field", key: "initiative", label: "инициатива" },
   "инициатива": { kind: "field", key: "initiative", label: "инициатива" },
+  "атаке заклинаний": { kind: "field", key: "spellAttack", label: "атака заклинаний" },
+  "броскам атаки заклинаний": { kind: "field", key: "spellAttack", label: "атака заклинаний" },
+  "dc": { kind: "field", key: "spellDc", label: "DC заклинаний" },
+  "сл спасбросков заклинаний": { kind: "field", key: "spellDc", label: "DC заклинаний" },
+  "спасброскам заклинаний": { kind: "field", key: "spellDc", label: "DC заклинаний" },
 }
 
 function emptyBonuses(): EquippedBonuses {
   return {
     acFlat: 0,
     statBonus: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
+    spellAttack: 0,
+    spellDc: 0,
     speed: 0,
     initiative: 0,
     maxHp: 0,
@@ -104,24 +128,36 @@ export function getEquippedBonuses(
   abilities: CharacterAbility[] = [],
 ): EquippedBonuses {
   const out = emptyBonuses()
-  const bonusRe = /([+-]?\d+)\s*(?:к|на)\s*([а-яёА-ЯЁ. ]{2,22}?)(?=[,.;()]|и\s|$)/g
+  const bonusRe = /([+-]?\d+)\s*(?:к|на)\s*([а-яёА-ЯЁ. ]{2,30}?)(?=[,.;()]|и\s|$)/g
 
   for (const item of inventory) {
     if (!item.equipped) continue
     const note = item.note || ""
+    const derived = deriveItemStatsFromNote(item.name, note)
     let match: RegExpExecArray | null
     bonusRe.lastIndex = 0
     while ((match = bonusRe.exec(note)) !== null) {
       const value = Number(match[1])
       if (!Number.isFinite(value) || value === 0) continue
       const target = match[2].trim().toLowerCase().replace(/\s+/g, " ")
-      const resolved = Object.entries(BONUS_TARGETS).find(([alias]) => target.startsWith(alias) || target === alias)?.[1]
+      // Более длинные ключи проверяем первыми, чтобы «сл спасбросков заклинаний» не попало в «сил».
+      const resolved = Object.entries(BONUS_TARGETS)
+        .sort((a, b) => b[0].length - a[0].length)
+        .find(([alias]) => target.startsWith(alias) || target === alias)?.[1]
       if (!resolved) continue
-      // Щит уже даёт +2 к КД в расчёте доспеха — не считаем его описание дважды.
-      if (resolved.kind === "field" && resolved.key === "acFlat" && (item.shield || deriveItemStatsFromNote(item.name, note).shield)) continue
+      // Отдельный щит уже даёт +2 к КД в расчёте — не считаем его описание дважды.
+      if (resolved.kind === "field" && resolved.key === "acFlat" && isShieldItem(item)) continue
       if (resolved.kind === "stat") out.statBonus[resolved.key] += value
       else out[resolved.key] += value
       out.badges.push(`${item.name}: ${formatMod(value)} к ${resolved.label}`)
+    }
+    if (item.bonusToHit) {
+      out.spellAttack += item.bonusToHit
+      out.badges.push(`${item.name}: ${formatMod(item.bonusToHit)} к атаке`)
+    }
+    if (item.bonusToDc) {
+      out.spellDc += item.bonusToDc
+      out.badges.push(`${item.name}: ${formatMod(item.bonusToDc)} к DC`)
     }
   }
 
@@ -132,7 +168,7 @@ export function getEquippedBonuses(
     if (!ability.equipped || !ability.effectStat || !ability.effectValue) continue
     if (ability.effectStat === "ac" || ability.effectStat === "speed" || ability.effectStat === "initiative" || ability.effectStat === "maxHp") {
       if (ability.effectStat === "ac") out.acFlat += ability.effectValue
-      out.badges.push(`${ability.name}: ${formatMod(ability.effectValue)} к ${BONUS_TARGETS[ability.effectStat]?.label ?? ability.effectStat}`)
+      out.badges.push(`${ability.name}: ${formatMod(ability.effectValue)} к ${ability.effectStat === "ac" ? "КД" : BONUS_TARGETS[ability.effectStat]?.label ?? ability.effectStat}`)
     }
   }
 
@@ -152,7 +188,7 @@ export function applyStatBonuses(
   )
 }
 
-/** Рассчитывает КД из экипированной брони, щита, бонусов предметов и умений. */
+/** Рассчитывает КД из экипированной брони, отдельного щита, бонусов предметов и умений. */
 export function computeDerivedAc(params: {
   stats: Record<string, number>
   baseAc: number
@@ -162,13 +198,14 @@ export function computeDerivedAc(params: {
   bonuses: EquippedBonuses
   auto: boolean
 }): { ac: number; breakdown: string } {
-  const { stats, baseAc, charClass, inventory, abilities, bonuses, auto } = params
+  const { stats, baseAc, charClass, inventory, bonuses, auto } = params
   if (!auto) return { ac: baseAc, breakdown: "вручную" }
 
   const dexMod = abilityModifier(stats.dex ?? 10)
   const name = normalize(charClass)
-  const armor = inventory.find((item) => item.equipped && item.kind === "armor" && !item.shield && item.ac > 0)
-  const shield = inventory.find((item) => item.equipped && (item.shield || (item.kind === "armor" && deriveItemStatsFromNote(item.name, item.note).shield)))
+  // Щит — отдельная вещь и никогда не заменяет кольчугу/доспех в расчёте.
+  const armor = inventory.find((item) => item.equipped && item.ac > 0 && !isShieldItem(item))
+  const shield = inventory.find((item) => item.equipped && isShieldItem(item))
   const parts: string[] = []
 
   let ac: number
@@ -194,6 +231,171 @@ export function computeDerivedAc(params: {
   if (shield) parts.push("щит +2")
   if (bonuses.acFlat) parts.push(`бонусы ${formatMod(bonuses.acFlat)}`)
 
-  void abilities
   return { ac, breakdown: parts.join(" · ") }
+}
+
+/** Проверка листа на типовые несоответствия D&D 5e (не блокирует сохранение). */
+export function validateCharacterSheet(snapshot: {
+  charClass: string
+  level: number
+  stats: Record<string, number>
+  pb: number
+  hp: number
+  maxHp: number
+  inventory: InventoryItem[]
+  spellEntries: ReturnType<typeof normalizeSpellEntries>
+  spellcastingAbility: string
+  spellAuto: boolean
+  concentration: boolean
+}): string[] {
+  const warnings: string[] = []
+  const { inventory, spellEntries, stats } = snapshot
+  const equipped = inventory.filter((i) => i.equipped)
+
+  const armors = equipped.filter((i) => i.ac > 0 && !isShieldItem(i))
+  if (armors.length > 1) warnings.push(`Надето несколько доспехов: ${armors.map((a) => a.name).join(", ")}`)
+  const shields = equipped.filter((i) => isShieldItem(i))
+  if (shields.length > 1) warnings.push(`Несколько щитов: ${shields.map((s) => s.name).join(", ")}`)
+  const attuned = equipped.filter((i) => i.attunement)
+  if (attuned.length > 3) warnings.push(`Настроенных предметов ${attuned.length} (максимум 3 по 5e)`)
+  for (const armor of armors) {
+    if (armor.dexCap !== null && abilityModifier(stats.dex ?? 10) > armor.dexCap) {
+      warnings.push(`${armor.name}: бонус ЛВК ограничен +${armor.dexCap} в расчёте КД`)
+    }
+  }
+  const weapons = equipped.filter((i) => i.kind === "weapon")
+  if (weapons.some((w) => !w.damageDice && !w.damage)) {
+    warnings.push("Экипированное оружие без кубика урона — атака считается по безоружному удару")
+  }
+  const spellAbility = abilityKeyFromLabel(snapshot.spellcastingAbility) || spellcastingAbilityForClass(snapshot.charClass)
+  if (!spellAbility && spellEntries.some((s) => s.equipped)) {
+    warnings.push("Класс не является заклинателем, но подготовлены заклинания")
+  }
+  if (snapshot.spellAuto && spellEntries.some((s) => s.equipped) && snapshot.spellcastingAbility && !abilityKeyFromLabel(snapshot.spellcastingAbility)) {
+    warnings.push(`Неизвестная магическая характеристика «${snapshot.spellcastingAbility}» — используется х-ка класса`)
+  }
+  const activeConcentration = spellEntries.filter((s) => s.equipped && /концентрац/i.test(s.description))
+  if (snapshot.concentration && activeConcentration.length > 1) {
+    warnings.push("Несколько заклинаний с концентрацией одновременно — по 5e можно держать только одно")
+  }
+  if (snapshot.hp > snapshot.maxHp && snapshot.maxHp > 0) {
+    warnings.push(`Текущие HP (${snapshot.hp}) больше максимума (${snapshot.maxHp})`)
+  }
+  return warnings
+}
+
+export type CharacterDerivedSnapshot = {
+  effectiveStats: Record<string, number>
+  equippedBonuses: EquippedBonuses
+  ac: number
+  acBreakdown: string
+  spellcastingAbility: string
+  spellSaveDc: number
+  spellAttackBonus: string
+  spellAttackBonusValue: number
+  weaponAttacks: WeaponAttack[]
+  totalWeight: number
+  speed: number
+  pb: number
+  warnings: string[]
+}
+
+/**
+ * Единый серверный/клиентский расчёт производных параметров героя по D&D 5e.
+ * Используется листом, PDF и столом, чтобы не допускать рассинхрона.
+ */
+export function deriveCharacterSnapshot(character: {
+  class?: string | null
+  level?: number | null
+  hp?: number | null
+  maxHp?: number | null
+  ac?: number | null
+  speed?: number | null
+  proficiencyBonus?: number | null
+  gold?: number | null
+  stats?: unknown
+  sheet?: unknown
+  inventory?: unknown
+}, options: { acAuto?: boolean; spellAuto?: boolean } = {}): CharacterDerivedSnapshot {
+  const sheet = (character.sheet ?? {}) as Record<string, any>
+  const acAuto = options.acAuto ?? sheet.acAuto !== false
+  const spellAuto = options.spellAuto ?? sheet.spellAuto !== false
+  const rawStats = (character.stats ?? {}) as Record<string, number>
+  const inventory = normalizeInventory(character.inventory)
+  const abilities = normalizeAbilities(sheet.characterAbilities)
+  const spellEntries = normalizeSpellEntries(sheet.spellEntries)
+  const equippedBonuses = getEquippedBonuses(inventory, abilities)
+  const effectiveStats = applyStatBonuses(rawStats, equippedBonuses.statBonus)
+  const pb = Math.max(1, Math.min(6, Number(character.proficiencyBonus) || 2))
+  const charClass = character.class || ""
+  const baseAc = Number(character.ac) || 10
+  const derivedAc = computeDerivedAc({
+    stats: effectiveStats,
+    baseAc,
+    charClass,
+    inventory,
+    abilities,
+    bonuses: equippedBonuses,
+    auto: acAuto,
+  })
+  const ability = abilityKeyFromLabel(String(sheet.spellcastingAbility ?? "")) || spellcastingAbilityForClass(charClass)
+  const derivedSpell = computeSpellParams(effectiveStats, pb, ability, {
+    attack: equippedBonuses.spellAttack,
+    dc: equippedBonuses.spellDc,
+  })
+  const spellcastingAbility = spellAuto ? derivedSpell.spellcastingAbility : String(sheet.spellcastingAbility ?? "")
+  const spellSaveDc = spellAuto ? derivedSpell.spellSaveDc : Number(sheet.spellSaveDc) || 0
+  const spellAttackBonus = spellAuto ? derivedSpell.spellAttackBonus : String(sheet.spellAttackBonus ?? "")
+  const spellAttackBonusValue = spellAuto ? derivedSpell.spellAttackBonusValue : Number(spellAttackBonus) || 0
+
+  const equippedWeapons = inventory.filter((it) => it.equipped && it.kind === "weapon")
+  const weaponAttacks = equippedWeapons.length
+    ? equippedWeapons.map((it) => weaponAttackForItem(it, effectiveStats, pb))
+    : (() => {
+        const strMod = abilityModifier(effectiveStats.str ?? 10)
+        return [{
+          name: "Удар кулаком (безоружный)",
+          atkBonus: formatMod(strMod + pb),
+          atkBonusValue: strMod + pb,
+          attackBreakdown: `СИЛ ${formatMod(strMod)} · мастерство ${formatMod(pb)}`,
+          damage: String(Math.max(1, 1 + strMod)),
+          damageDiceOnly: "",
+          damageMod: strMod,
+          damageBreakdown: `1 · СИЛ ${formatMod(strMod)}`,
+          type: "дробящий",
+        }]
+      })()
+
+  const totalWeight = inventoryWeight(inventory, Number(character.gold) || 0)
+  const encumbrance = encumbranceStatus(effectiveStats.str ?? 10, totalWeight)
+  const speed = effectiveSpeed((Number(character.speed) || 30) + equippedBonuses.speed, effectiveStats.str ?? 10, totalWeight)
+  const warnings = validateCharacterSheet({
+    charClass,
+    level: Number(character.level) || 1,
+    stats: effectiveStats,
+    pb,
+    hp: Number(character.hp) || 0,
+    maxHp: Number(character.maxHp) || 0,
+    inventory,
+    spellEntries,
+    spellcastingAbility: sheet.spellcastingAbility ?? "",
+    spellAuto,
+    concentration: Boolean(sheet.concentration),
+  })
+
+  return {
+    effectiveStats,
+    equippedBonuses,
+    ac: derivedAc.ac,
+    acBreakdown: derivedAc.breakdown,
+    spellcastingAbility,
+    spellSaveDc,
+    spellAttackBonus,
+    spellAttackBonusValue,
+    weaponAttacks,
+    totalWeight,
+    speed,
+    pb,
+    warnings,
+  }
 }

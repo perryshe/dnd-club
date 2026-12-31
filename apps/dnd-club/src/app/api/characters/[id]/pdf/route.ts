@@ -3,6 +3,7 @@ import path from "path"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { generateCharacterPdf } from "@/lib/pdf-generator"
+import { deriveCharacterSnapshot } from "@/lib/character-derivation"
 
 export async function GET(
   _req: NextRequest,
@@ -26,6 +27,8 @@ export async function GET(
       )
     }
 
+    const derived = deriveCharacterSnapshot(character)
+    const sheet = (character.sheet ?? {}) as Record<string, any>
     const pdfBytes = await generateCharacterPdf(
       {
         name: character.name,
@@ -38,18 +41,25 @@ export async function GET(
         hp: character.hp,
         maxHp: character.maxHp,
         tempHp: character.tempHp,
-        ac: character.ac,
+        ac: derived.ac,
         initiative: character.initiative,
         speed: character.speed,
-        proficiencyBonus: character.proficiencyBonus,
+        proficiencyBonus: derived.pb,
         inspiration: character.inspiration,
         hitDice: character.hitDice,
         hitDiceTotal: character.hitDiceTotal,
         equipment: character.equipment,
+        gold: character.gold,
         backstory: character.backstory,
         notes: character.notes,
-        stats: character.stats as Record<string, number>,
-        sheet: character.sheet as Record<string, any>,
+        stats: derived.effectiveStats,
+        sheet: {
+          ...sheet,
+          attacks: derived.weaponAttacks.map((a) => ({ name: a.name, atkBonus: a.atkBonus, damage: a.damage, type: a.type })),
+          spellcastingAbility: derived.spellcastingAbility,
+          spellSaveDc: derived.spellSaveDc,
+          spellAttackBonus: derived.spellAttackBonus,
+        },
       },
       pdfTemplatePath,
       fontPath,

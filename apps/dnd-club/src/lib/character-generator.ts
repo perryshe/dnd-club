@@ -453,9 +453,16 @@ function buildInventory(kit: KitEntry[]): InventoryItem[] {
       damageType: derived.damageType,
       ac: derived.ac,
       dexCap: derived.dexCap,
-      shield: derived.shield,
+      shield: acIsShield(derived, entry.name),
+      attunement: derived.attunement,
+      bonusToHit: derived.bonusToHit,
+      bonusToDc: derived.bonusToDc,
     }
   })
+}
+
+function acIsShield(derived: ReturnType<typeof deriveItemStatsFromNote>, name: string): boolean {
+  return derived.ac === 0 && (derived.shield || /щит/i.test(name))
 }
 
 /**

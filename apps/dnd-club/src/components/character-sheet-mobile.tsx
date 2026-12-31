@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { createContext, useContext, useState, useTransition, useRef, useEffect } from "react";
+import { createContext, useContext, useMemo, useState, useTransition, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -28,19 +28,23 @@ import HeroStars from "@/components/hero-stars";
 import type { HeroStarInfo } from "@/lib/hero-stars";
 import {
   normalizeInventory,
-  inventoryWeightWithoutGold,
   formatWeight,
+  isShieldItem,
+  sortInventoryForCombat,
   weaponAttackForItem,
   type InventoryItem,
 } from "@/lib/inventory";
+import { deriveCharacterSnapshot } from "@/lib/character-derivation";
 import {
-  abilityKeyFromLabel,
-  applyStatBonuses,
-  computeDerivedAc,
-  computeSpellParams,
-  getEquippedBonuses,
-  spellcastingAbilityForClass,
-} from "@/lib/character-derivation";
+  proficiencyBonusForLevel,
+  hitDieForClass,
+  spellSlotsForClassLevel,
+  spellsKnownForClassLevel,
+  asiLevelsUpTo,
+  nextAsiLevel,
+  casterKindForClass,
+} from "@/lib/dnd-progression";
+import { rollD20, rollDice, formatRoll, type DiceResult } from "@/lib/dice-roller";
 import {
   legacySpellsToEntries,
   normalizeSpellEntries,
@@ -48,7 +52,7 @@ import {
   spellLevelLabel,
   type SpellEntry,
 } from "@/lib/dnd-spells"
-import { carryingCapacity, effectiveSpeed, encumbranceStatus } from "@/lib/encumbrance";
+import { carryingCapacity, encumbranceStatus } from "@/lib/encumbrance";
 import {
   abilityEffectLabel,
   applyAbilityEffect,
@@ -220,27 +224,64 @@ export default function MobileCharacterSheet(props: Props) {
   const [acAuto, setAcAuto] = useState(sheet.acAuto !== false);
   const [spellAuto, setSpellAuto] = useState(sheet.spellAuto !== false);
   const [inventory, setInventory] = useState<InventoryItem[]>(() => normalizeInventory(character.inventory));
+  const [gold, setGold] = useState<number>(character.gold || 0);
+  const [concentration, setConcentration] = useState(!!sheet.concentration);
+  const [spellSlotUses, setSpellSlotUses] = useState<number[]>(
+    Array.isArray(sheet.spellSlotUses) ? sheet.spellSlotUses.map((v: unknown) => Math.max(0, Number(v) || 0)) : []
+  );
+  const [lastRoll, setLastRoll] = useState("");
   const [backstory, setBackstory] = useState(character.backstory || "");
   const [notes, setNotes] = useState(character.notes || "");
 
-  // Авторасчёт по D&D 5e: бонусы экипировки, КД и параметры магии.
-  const equippedBonuses = getEquippedBonuses(inventory, characterAbilities);
-  const effectiveStats = applyStatBonuses(stats, equippedBonuses.statBonus);
-  const spellAbilityKey = abilityKeyFromLabel(spellcastingAbility) || spellcastingAbilityForClass(charClass);
-  const derivedSpell = computeSpellParams(effectiveStats, pb, spellAbilityKey);
-  const displaySpellcastingAbility = spellAuto ? derivedSpell.spellcastingAbility : spellcastingAbility;
-  const displaySpellSaveDc = spellAuto ? derivedSpell.spellSaveDc : spellSaveDc;
-  const displaySpellAttackBonus = spellAuto ? derivedSpell.spellAttackBonus : spellAttackBonus;
-  const derivedAc = computeDerivedAc({
-    stats: effectiveStats,
-    baseAc: ac,
-    charClass,
-    inventory,
-    abilities: characterAbilities,
-    bonuses: equippedBonuses,
-    auto: acAuto,
-  });
-  const displayAc = derivedAc.ac;
+  // Единый расчётный движок D&D 5e: бонусы экипировки, КД, магия, атаки, вес и предупреждения.
+  const derived = useMemo(
+    () =>
+      deriveCharacterSnapshot({
+        class: charClass,
+        level,
+        hp,
+        maxHp,
+        ac,
+        speed,
+        proficiencyBonus: pb,
+        gold,
+        stats,
+        inventory,
+        sheet: {
+          ...sheet,
+          acAuto,
+          spellAuto,
+          spellcastingAbility,
+          spellSaveDc,
+          spellAttackBonus,
+          spellEntries,
+          characterAbilities,
+          concentration,
+        },
+      }),
+    [
+      charClass, level, hp, maxHp, ac, speed, pb, gold, stats, inventory, sheet,
+      acAuto, spellAuto, spellcastingAbility, spellSaveDc, spellAttackBonus,
+      spellEntries, characterAbilities, concentration,
+    ]
+  );
+  const {
+    effectiveStats,
+    equippedBonuses,
+    spellcastingAbility: displaySpellcastingAbility,
+    spellSaveDc: displaySpellSaveDc,
+    spellAttackBonus: displaySpellAttackBonus,
+    spellAttackBonusValue,
+    weaponAttacks,
+    totalWeight: currentWeight,
+    speed: moveSpeed,
+    warnings,
+  } = derived;
+  const displayAc = derived.ac;
+  const derivedAc = { breakdown: derived.acBreakdown };
+  const encumbrance = encumbranceStatus(effectiveStats.str, currentWeight);
+  const spellSlots = useMemo(() => spellSlotsForClassLevel(charClass, level), [charClass, level]);
+  const spellsKnown = spellsKnownForClassLevel(charClass, level);
 
   function addAttack() {
     setAttacks([...attacks, { name: "", atkBonus: "", damage: "", type: "" }]);
@@ -345,7 +386,10 @@ export default function MobileCharacterSheet(props: Props) {
     fd.set("spellSaveDc", String(displaySpellSaveDc));
     fd.set("spellAttackBonus", String(displaySpellAttackBonus));
     fd.set("spellAuto", spellAuto ? "on" : "");
+    fd.set("concentration", concentration ? "on" : "");
+    fd.set("spellSlotUses", JSON.stringify(spellSlotUses));
     fd.set("equipment", equipment);
+    fd.set("gold", String(gold));
     fd.set("inventory", JSON.stringify(inventory));
     fd.set("backstory", backstory);
     fd.set("notes", notes);
@@ -379,9 +423,20 @@ export default function MobileCharacterSheet(props: Props) {
     "w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none text-sm";
   const labelClass = "text-xs text-slate-400 block mb-1";
 
-  const currentWeight = inventoryWeightWithoutGold(inventory);
-  const encumbrance = encumbranceStatus(effectiveStats.str, currentWeight);
-  const moveSpeed = effectiveSpeed(speed + equippedBonuses.speed, effectiveStats.str, currentWeight);
+  function pushRoll(label: string, result: DiceResult) {
+    setLastRoll(`${label}: ${formatRoll(result)}`);
+  }
+
+  function handleLevelChange(next: number) {
+    setLevel(next);
+    setPb(proficiencyBonusForLevel(next));
+    setHitDiceTotal(next);
+  }
+
+  function handleClassChange(next: string) {
+    setCharClass(next);
+    setHitDice(hitDieForClass(next));
+  }
 
   function renderStatsTab() {
     return (
@@ -399,7 +454,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Класс</label>
               {canEdit ? (
-                <input value={charClass} onChange={(e) => setCharClass(e.target.value)} className={inputClass} />
+                <input value={charClass} onChange={(e) => handleClassChange(e.target.value)} className={inputClass} />
               ) : (
                 <div className="font-bold">{charClass}</div>
               )}
@@ -407,7 +462,7 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Уровень</label>
               {canEdit ? (
-                <NumberField min={1} value={level} onValueChange={setLevel} className={inputClass} />
+                <NumberField min={1} max={20} value={level} onValueChange={handleLevelChange} className={inputClass} />
               ) : (
                 <div className="font-bold">{level}</div>
               )}
@@ -512,6 +567,14 @@ export default function MobileCharacterSheet(props: Props) {
                     {formatMod(total)}
                   </span>
                   <span className="text-sm text-slate-300">{ABILITY_FULL_NAMES[key]}</span>
+                  <button
+                    type="button"
+                    onClick={() => pushRoll(`Спасбросок ${ABILITY_NAMES[key]}`, rollD20(total))}
+                    title={`Бросить спасбросок ${ABILITY_FULL_NAMES[key]}`}
+                    className="ml-auto rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-300 hover:border-amber-500/60"
+                  >
+                    d20
+                  </button>
                 </div>
               );
             })}
@@ -543,6 +606,14 @@ export default function MobileCharacterSheet(props: Props) {
                     {formatMod(total)}
                   </span>
                   <span className="text-sm text-slate-300">{SKILL_LABELS[key]}</span>
+                  <button
+                    type="button"
+                    onClick={() => pushRoll(`Проверка ${SKILL_LABELS[key]}`, rollD20(total))}
+                    title={`Бросить проверку ${SKILL_LABELS[key]}`}
+                    className="ml-auto rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-300 hover:border-amber-500/60"
+                  >
+                    d20
+                  </button>
                 </div>
               );
             })}
@@ -552,29 +623,66 @@ export default function MobileCharacterSheet(props: Props) {
             <span className="font-bold text-amber-400">{passivePerception}</span>
           </div>
         </Section>
+
+        <Section title="Прогрессия 5e">
+          <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+            <div className="rounded-lg bg-slate-900/50 p-2">
+              <span className="text-[10px] text-slate-500 block">Бонус мастерства</span>
+              <span className="font-bold text-amber-300">{formatMod(proficiencyBonusForLevel(level))}</span>
+              {canEdit && pb !== proficiencyBonusForLevel(level) && (
+                <button
+                  type="button"
+                  onClick={() => setPb(proficiencyBonusForLevel(level))}
+                  className="ml-2 text-[10px] text-cyan-300 hover:text-cyan-200"
+                >
+                  синхр.
+                </button>
+              )}
+            </div>
+            <div className="rounded-lg bg-slate-900/50 p-2">
+              <span className="text-[10px] text-slate-500 block">Кость хитов</span>
+              <span className="font-bold text-slate-200">{hitDieForClass(charClass)} · {level} ур.</span>
+            </div>
+            <div className="rounded-lg bg-slate-900/50 p-2">
+              <span className="text-[10px] text-slate-500 block">Улучшение х-к (ASI)</span>
+              <span className="font-bold text-slate-200">
+                {asiLevelsUpTo(level).join(", ") || "—"}
+                {nextAsiLevel(level) && ` → ${nextAsiLevel(level)}`}
+              </span>
+            </div>
+          </div>
+          <div className="mt-3">
+            <span className="text-[11px] text-slate-400 block mb-1">
+              Ячейки заклинаний{casterKindForClass(charClass) !== "none" ? "" : " (класс не заклинатель)"}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {spellSlots.map((count, i) =>
+                count > 0 ? (
+                  <span key={i} className="rounded border border-cyan-800/60 bg-cyan-950/30 px-2 py-0.5 text-[11px] text-cyan-300">
+                    {i + 1} круг: <b>{count}</b>
+                  </span>
+                ) : null
+              )}
+              {spellSlots.every((c) => c === 0) && <span className="text-xs text-slate-500">Нет</span>}
+              {spellsKnown !== null && (
+                <span className="rounded border border-slate-700 bg-slate-900/50 px-2 py-0.5 text-[11px] text-slate-300">
+                  Known: <b>{spellsKnown}</b>
+                </span>
+              )}
+            </div>
+          </div>
+        </Section>
+
+        {warnings.length > 0 && (
+          <Section title={`Проверка правил 5e (${warnings.length})`}>
+            <ul className="space-y-1 text-xs text-amber-300 list-disc pl-4">
+              {warnings.map((w, i) => <li key={i}>{w}</li>)}
+            </ul>
+          </Section>
+        )}
       </div>
     );
   }
-  /** Атаки экипированного оружия: мод. характеристики + мастерство + бонус оружия. */
-  function getEquippedWeaponAttacks() {
-    const equippedWeapons = inventory.filter((it) => it.equipped && it.kind === "weapon");
-    const weaponAttacks = equippedWeapons.map((it) => weaponAttackForItem(it, effectiveStats, pb));
-    if (weaponAttacks.length === 0) {
-      // D&D 5e: безоружный удар — попадание = мод. СИЛ + бонус мастерства, урон = 1 + мод. СИЛ (дробящий).
-      const strMod = abilityModifier(effectiveStats.str ?? 10);
-      const prof = pb || 0;
-      weaponAttacks.push({
-        name: "Удар кулаком (безоружный)",
-        atkBonus: formatMod(strMod + prof),
-        attackBreakdown: `СИЛ ${formatMod(strMod)} · мастерство ${formatMod(prof)}`,
-        damage: String(Math.max(1, 1 + strMod)),
-        damageBreakdown: `1 · СИЛ ${formatMod(strMod)}`,
-        type: "дробящий",
-      });
-    }
-    return weaponAttacks;
-  }
-
   function renderCombatTab() {
     return (
       <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
@@ -673,7 +781,17 @@ export default function MobileCharacterSheet(props: Props) {
             <div>
               <label className={labelClass}>Бонус мастерства</label>
               {canEdit ? (
-                <NumberField min={1} max={6} value={pb} onValueChange={setPb} className={inputClass} />
+                <div className="flex items-center gap-1">
+                  <NumberField min={1} max={6} value={pb} onValueChange={setPb} className={inputClass} />
+                  <button
+                    type="button"
+                    onClick={() => setPb(proficiencyBonusForLevel(level))}
+                    title="Пересчитать по уровню"
+                    className="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-[10px] text-cyan-300 hover:border-cyan-500/60"
+                  >
+                    lvl
+                  </button>
+                </div>
               ) : (
                 <div className="text-lg font-bold">{formatMod(pb)}</div>
               )}
@@ -743,13 +861,15 @@ export default function MobileCharacterSheet(props: Props) {
               items={inventory}
               onItemsChange={setInventory}
               catalogItems={catalogItems}
+              gold={gold}
             />
           ) : inventory.length === 0 ? (
             <p className="text-sm text-slate-500">Инвентарь пуст.</p>
           ) : (
             <div className="space-y-2">
-              {sortByMode(inventory, sortMode).map((item) => {
+              {sortInventoryForCombat(inventory, sortMode).map((item) => {
                 const preview = item.kind === "weapon" ? weaponAttackForItem(item, effectiveStats, pb) : null;
+                const shield = isShieldItem(item);
                 return (
                   <div key={item.id} className={"flex items-start justify-between gap-3 rounded-lg border px-3 py-2 " + (item.equipped ? "border-emerald-700/60 bg-emerald-950/20" : "border-slate-700 bg-slate-900/50") }>
                     <div className="min-w-0 flex-1">
@@ -757,7 +877,7 @@ export default function MobileCharacterSheet(props: Props) {
                         {item.equipped && <span className="rounded bg-emerald-900/50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">экипировано</span>}
                         <span className="text-sm font-medium text-slate-200">{item.name || "(без названия)"}</span>
                         {item.kind === "weapon" && <span className="text-[10px] text-amber-400">оружие</span>}
-                        {item.kind === "armor" && <span className="text-[10px] text-cyan-400">доспех</span>}
+                        {item.kind === "armor" && <span className="text-[10px] text-cyan-400">{shield ? "щит" : "доспех"}</span>}
                         {item.qty > 1 && <span className="text-xs text-amber-400">x{item.qty}</span>}
                         <span className="text-[11px] text-slate-500">{formatWeight(item.weight)} фнт.</span>
                       </div>
@@ -769,7 +889,7 @@ export default function MobileCharacterSheet(props: Props) {
                       )}
                       {item.kind === "armor" && (
                         <p className="mt-0.5 text-[11px] text-slate-400">
-                          {item.shield ? "Щит (+2 КД)" : item.ac > 0 ? `КД ${item.ac}${item.dexCap === null ? " + ЛВК" : item.dexCap === 0 ? " без ЛВК" : ` + ЛВК (макс. +${item.dexCap})`}` : "Доспех"}
+                          {shield ? "Щит (+2 к КД поверх доспеха)" : item.ac > 0 ? `КД ${item.ac}${item.dexCap === null ? " + ЛВК" : item.dexCap === 0 ? " без ЛВК" : ` + ЛВК (макс. +${item.dexCap})`}` : "Доспех"}
                         </p>
                       )}
                     </div>
@@ -778,9 +898,15 @@ export default function MobileCharacterSheet(props: Props) {
               })}
             </div>
           )}
-          <div className="mt-3 border-t border-slate-700 pt-3 flex items-center justify-between gap-3 text-sm">
-            <span className="text-slate-400">Общий вес</span>
-            <span className="font-semibold text-amber-300">{formatWeight(currentWeight)} фнт.</span>
+          <div className="mt-3 border-t border-slate-700 pt-3 space-y-1 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-400">Общий вес (с золотом)</span>
+              <span className="font-semibold text-amber-300">{formatWeight(currentWeight)} фнт.</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-400">Золото</span>
+              <span className="font-semibold text-yellow-300">{gold} зм ({formatWeight(gold / 50)} фнт.)</span>
+            </div>
           </div>
         </Section>
 
@@ -794,7 +920,7 @@ export default function MobileCharacterSheet(props: Props) {
                 ))}
               </div>
             )}
-            {getEquippedWeaponAttacks().map((atk, i) => (
+            {weaponAttacks.map((atk, i) => (
               <div key={"eq-"+i} className="bg-emerald-950/20 border border-emerald-800/40 rounded-lg p-3">
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <div><span className="text-[10px] text-slate-500 block">Название</span><span className="font-semibold text-slate-200">{atk.name}</span></div>
@@ -803,6 +929,22 @@ export default function MobileCharacterSheet(props: Props) {
                   <div><span className="text-[10px] text-slate-500 block">Тип</span><span className="text-slate-300">{atk.type}</span></div>
                 </div>
                 <div className="mt-1 text-[10px] text-slate-500">{atk.attackBreakdown} · урон: {atk.damageBreakdown}</div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => pushRoll(`${atk.name} — атака`, rollD20(atk.atkBonusValue))}
+                    className="rounded border border-amber-700/60 bg-amber-900/30 px-2 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50"
+                  >
+                    Бросить атаку {atk.atkBonus}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => pushRoll(`${atk.name} — урон`, rollDice(atk.damageDiceOnly || "1", atk.damageMod))}
+                    className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-slate-400"
+                  >
+                    Бросить урон {atk.damage}
+                  </button>
+                </div>
               </div>
             ))}
             <div className="flex items-center justify-between mt-3">
@@ -833,14 +975,71 @@ export default function MobileCharacterSheet(props: Props) {
                     <input value={atk.type} onChange={(e) => updateAttack(i, "type", e.target.value)} disabled={!canEdit} className={inputClass} />
                   </div>
                 </div>
-                {canEdit && (
-                  <button onClick={() => removeAttack(i)} className="mt-2 text-xs text-red-400 hover:text-red-300">
-                    Удалить
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => pushRoll(`${atk.name || "Атака"} — атака`, rollD20(Number(atk.atkBonus?.trim() || 0) || 0))}
+                    className="rounded border border-amber-700/60 bg-amber-900/30 px-2 py-0.5 text-[10px] text-amber-200"
+                  >
+                    d20 атака
                   </button>
-                )}
+                  {atk.damage && (
+                    <button
+                      type="button"
+                      onClick={() => pushRoll(`${atk.name || "Атака"} — урон`, rollDice(atk.damage))}
+                      className="rounded border border-slate-600 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200"
+                    >
+                      урон
+                    </button>
+                  )}
+                  {canEdit && (
+                    <button onClick={() => removeAttack(i)} className="ml-auto text-xs text-red-400 hover:text-red-300">
+                      Удалить
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
+        </Section>
+
+        <Section title="Броски">
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => pushRoll("Инициатива", rollD20(initiative + equippedBonuses.initiative))}
+              className="rounded border border-cyan-700/60 bg-cyan-900/30 px-2.5 py-1 text-xs text-cyan-200 hover:bg-cyan-900/50"
+            >
+              Инициатива {formatMod(initiative + equippedBonuses.initiative)}
+            </button>
+            {ABILITY_KEYS.map((key) => {
+              const total = abilityModifier(effectiveStats[key] ?? 10) + (savingThrows[key] ? pb : 0);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => pushRoll(`Спасбросок ${ABILITY_NAMES[key]}`, rollD20(total))}
+                  className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-slate-200 hover:border-amber-600/60"
+                >
+                  СБ {ABILITY_NAMES[key]} {formatMod(total)}
+                </button>
+              );
+            })}
+            {displaySpellAttackBonus && (
+              <button
+                type="button"
+                onClick={() => pushRoll("Атака заклинанием", rollD20(spellAttackBonusValue))}
+                className="rounded border border-violet-700/60 bg-violet-900/30 px-2.5 py-1 text-xs text-violet-200 hover:bg-violet-900/50"
+              >
+                Атака заклинанием {displaySpellAttackBonus}
+              </button>
+            )}
+          </div>
+          {lastRoll && (
+            <div className="mt-2 rounded-lg border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-xs text-amber-200 font-mono">
+              {lastRoll}
+            </div>
+          )}
         </Section>
       </div>
     );
@@ -938,6 +1137,61 @@ export default function MobileCharacterSheet(props: Props) {
               )}
             </div>
           </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-700 pt-2">
+            <button
+              type="button"
+              disabled={!displaySpellAttackBonus}
+              onClick={() => pushRoll("Атака заклинанием", rollD20(spellAttackBonusValue))}
+              className="rounded border border-violet-700/60 bg-violet-900/30 px-2 py-1 text-[11px] text-violet-200 disabled:opacity-40"
+            >
+              Бросить атаку заклинанием
+            </button>
+            <button
+              type="button"
+              onClick={() => setConcentration(!concentration)}
+              className={"rounded border px-2 py-1 text-[11px] font-semibold " + (concentration ? "border-violet-500 bg-violet-700/40 text-violet-100" : "border-slate-700 bg-slate-800 text-slate-400")}
+            >
+              Концентрация: {concentration ? "держится" : "нет"}
+            </button>
+          </div>
+          {spellSlots.some((c) => c > 0) && (
+            <div className="mt-3 border-t border-slate-700 pt-2">
+              <span className="text-[11px] text-slate-400 block mb-1">Ячейки заклинаний (нажмите, чтобы потратить)</span>
+              <div className="space-y-1.5">
+                {spellSlots.map((max, circle) =>
+                  max > 0 ? (
+                    <div key={circle} className="flex items-center gap-2 text-xs">
+                      <span className="text-slate-400 w-16 shrink-0">{circle + 1} круг</span>
+                      <div className="flex items-center gap-1">
+                        {Array.from({ length: max }, (_, i) => {
+                          const used = Math.min(spellSlotUses[circle] ?? 0, max);
+                          const spent = i < used;
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() =>
+                                setSpellSlotUses((prev) => {
+                                  const next = [...prev];
+                                  const current = Math.min(prev[circle] ?? 0, max);
+                                  next[circle] = current >= max ? 0 : current + 1;
+                                  return next;
+                                })
+                              }
+                              title={spent ? "Восстановить ячейку" : "Потратить ячейку"}
+                              className={"h-3.5 w-3.5 rounded-full border transition " + (spent ? "border-violet-500 bg-violet-500" : "border-slate-600 bg-slate-800 hover:border-violet-400")}
+                            />
+                          );
+                        })}
+                      </div>
+                      <span className="text-[10px] text-slate-500">{max - Math.min(spellSlotUses[circle] ?? 0, max)} / {max}</span>
+                    </div>
+                  ) : null
+                )}
+              </div>
+            </div>
+          )}
         </Section>
 
         <Section title="Заклинания и заговоры" extra={canEdit ? undefined : <SortToggle />}>
@@ -1012,7 +1266,21 @@ export default function MobileCharacterSheet(props: Props) {
         <Section title="Переноска">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-slate-400">Общий вес инвентаря</span>
+              <div>
+                <label className={labelClass}>Золото (зм.)</label>
+                {canEdit ? (
+                  <NumberField min={0} max={999999} value={gold} onValueChange={setGold} className="w-32 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-yellow-300 font-semibold outline-none focus:border-amber-400" />
+                ) : (
+                  <span className="font-bold text-yellow-300">{gold} зм</span>
+                )}
+              </div>
+              <div className="text-right">
+                <span className="text-[11px] text-slate-400 block">Вес золота (50 зм = 1 фнт.)</span>
+                <span className="font-semibold text-yellow-300">{formatWeight(gold / 50)} фнт.</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="text-slate-400">Общий вес инвентаря и золота</span>
               <span className="font-semibold text-amber-300">{formatWeight(currentWeight)} фнт.</span>
             </div>
             <p className="text-[11px] text-slate-500">
@@ -1077,6 +1345,7 @@ export default function MobileCharacterSheet(props: Props) {
               ))}
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-3">
+              {lastRoll && <span className="text-[11px] font-mono text-amber-200">{lastRoll}</span>}
               {error && <span className="text-sm text-red-400">{error}</span>}
               {success && <span className="text-sm text-green-400">Сохранено</span>}
               {canEdit && (
@@ -1131,7 +1400,7 @@ export default function MobileCharacterSheet(props: Props) {
               <span className={hp >= maxHp ? "text-green-400" : hp <= maxHp * 0.3 ? "text-red-400" : "text-yellow-400"}>
                 HP {hp}/{maxHp}
               </span>
-              <span className="text-cyan-400">КД {ac}</span>
+              <span className="text-cyan-400">КД {displayAc}</span>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0 ml-2">
@@ -1187,6 +1456,11 @@ export default function MobileCharacterSheet(props: Props) {
         {error && (
           <div className="mb-4 p-3 bg-red-900/50 border border-red-700 rounded-lg text-sm text-red-300">
             {error}
+          </div>
+        )}
+        {lastRoll && (
+          <div className="mb-3 rounded-lg border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-xs font-mono text-amber-200">
+            {lastRoll}
           </div>
         )}
 
