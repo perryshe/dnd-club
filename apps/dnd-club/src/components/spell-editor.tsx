@@ -171,6 +171,7 @@ export default function SpellEditor({
                 max={entry.maxUses}
                 used={entry.used}
                 color="cyan"
+                disabled={!entry.equipped}
                 onChange={(used) => updateEntry(entry.id, { used })}
               />
             </div>

@@ -231,6 +231,7 @@ export default function AbilityEditor({ abilities, onChange, onApplyEffect, cata
                   max={a.maxUses}
                   used={a.used}
                   color="emerald"
+                  disabled={!a.equipped}
                   onChange={(used) => update(a.id, { used })}
                 />
               </div>

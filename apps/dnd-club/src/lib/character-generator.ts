@@ -1,6 +1,6 @@
 import { STANDARD_ITEMS } from "@/lib/dnd-items"
 import { abilityModifier } from "@/lib/character-utils"
-import type { InventoryItem } from "@/lib/inventory"
+import { deriveItemStatsFromNote, type InventoryItem } from "@/lib/inventory"
 
 export type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha"
 
@@ -410,22 +410,52 @@ function pickSkills(pool: string[], count: number): Record<string, boolean> {
   return Object.fromEntries(ALL_SKILLS.map((skill) => [skill, chosen.has(skill)]))
 }
 
+const STANDARD_BY_NAME = new Map(
+  STANDARD_ITEMS.map((entry) => [normalizeClassName(entry.name), entry]),
+)
+
 function buildInventory(kit: KitEntry[]): InventoryItem[] {
-  return kit.map((entry, index) => ({
-    id:
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `gen-item-${index}-${Math.random().toString(36).slice(2)}`,
-    name: entry.name,
-    qty: entry.qty,
-    note: "",
-    weight: WEIGHTS.get(entry.name) ?? 0,
-    equipped: false,
-    kind: "other",
-    atkBonus: "",
-    damage: "",
-    damageType: "",
-  }))
+  let equippedWeapon = false
+  let equippedArmor = false
+  let equippedShield = false
+
+  return kit.map((entry, index) => {
+    const standard = STANDARD_BY_NAME.get(normalizeClassName(entry.name))
+    const note = standard?.description ?? ""
+    const derived = deriveItemStatsFromNote(entry.name, note)
+    const lower = `${entry.name} ${standard?.category ?? ""}`.toLowerCase()
+    let kind: InventoryItem["kind"] = "other"
+    if (/оруж|меч|лук|топор|кинжал|копь|молот|посох|арбалет|булав|дубин|цеп|глеф|серп|пика|трезубец|хлыст|праща|клуб|секира/.test(lower)) kind = "weapon"
+    else if (derived.shield || derived.ac > 0 || /доспех|брон|щит|лат|кольчуг|кожан/.test(lower)) kind = "armor"
+
+    // Экипируем стартовое оружие, доспех и щит; остальное остаётся в рюкзаке.
+    const equipped =
+      (kind === "weapon" && !equippedWeapon && (equippedWeapon = true)) ||
+      (kind === "armor" && derived.shield && !equippedShield && (equippedShield = true)) ||
+      (kind === "armor" && !derived.shield && !equippedArmor && (equippedArmor = true))
+
+    return {
+      id:
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `gen-item-${index}-${Math.random().toString(36).slice(2)}`,
+      name: entry.name,
+      qty: entry.qty,
+      note,
+      weight: WEIGHTS.get(entry.name) ?? 0,
+      equipped,
+      kind,
+      attackAbility: derived.attackAbility,
+      damageDice: derived.damageDice,
+      weaponBonus: 0,
+      atkBonus: "",
+      damage: "",
+      damageType: derived.damageType,
+      ac: derived.ac,
+      dexCap: derived.dexCap,
+      shield: derived.shield,
+    }
+  })
 }
 
 /**

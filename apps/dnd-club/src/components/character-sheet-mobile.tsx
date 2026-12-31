@@ -30,8 +30,17 @@ import {
   normalizeInventory,
   inventoryWeightWithoutGold,
   formatWeight,
+  weaponAttackForItem,
   type InventoryItem,
 } from "@/lib/inventory";
+import {
+  abilityKeyFromLabel,
+  applyStatBonuses,
+  computeDerivedAc,
+  computeSpellParams,
+  getEquippedBonuses,
+  spellcastingAbilityForClass,
+} from "@/lib/character-derivation";
 import {
   legacySpellsToEntries,
   normalizeSpellEntries,
@@ -208,9 +217,30 @@ export default function MobileCharacterSheet(props: Props) {
   const [spellSaveDc, setSpellSaveDc] = useState(sheet.spellSaveDc ?? 0);
   const [spellAttackBonus, setSpellAttackBonus] = useState(sheet.spellAttackBonus || "");
   const [equipment, setEquipment] = useState(character.equipment || "");
+  const [acAuto, setAcAuto] = useState(sheet.acAuto !== false);
+  const [spellAuto, setSpellAuto] = useState(sheet.spellAuto !== false);
   const [inventory, setInventory] = useState<InventoryItem[]>(() => normalizeInventory(character.inventory));
   const [backstory, setBackstory] = useState(character.backstory || "");
   const [notes, setNotes] = useState(character.notes || "");
+
+  // Авторасчёт по D&D 5e: бонусы экипировки, КД и параметры магии.
+  const equippedBonuses = getEquippedBonuses(inventory, characterAbilities);
+  const effectiveStats = applyStatBonuses(stats, equippedBonuses.statBonus);
+  const spellAbilityKey = abilityKeyFromLabel(spellcastingAbility) || spellcastingAbilityForClass(charClass);
+  const derivedSpell = computeSpellParams(effectiveStats, pb, spellAbilityKey);
+  const displaySpellcastingAbility = spellAuto ? derivedSpell.spellcastingAbility : spellcastingAbility;
+  const displaySpellSaveDc = spellAuto ? derivedSpell.spellSaveDc : spellSaveDc;
+  const displaySpellAttackBonus = spellAuto ? derivedSpell.spellAttackBonus : spellAttackBonus;
+  const derivedAc = computeDerivedAc({
+    stats: effectiveStats,
+    baseAc: ac,
+    charClass,
+    inventory,
+    abilities: characterAbilities,
+    bonuses: equippedBonuses,
+    auto: acAuto,
+  });
+  const displayAc = derivedAc.ac;
 
   function addAttack() {
     setAttacks([...attacks, { name: "", atkBonus: "", damage: "", type: "" }]);
@@ -259,6 +289,8 @@ export default function MobileCharacterSheet(props: Props) {
   }
 
   function handleApplyAbilityEffect(stat: string, value: number) {
+    // В авто-режиме КД уже складывается из экипировки и эффектов умений.
+    if (stat === "ac" && acAuto) return;
     applyAbilityEffect(stat, value, updateAbilityEffectField);
   }
 
@@ -292,7 +324,8 @@ export default function MobileCharacterSheet(props: Props) {
     fd.set("hp", String(hp));
     fd.set("maxHp", String(maxHp));
     fd.set("tempHp", String(tempHp));
-    fd.set("ac", String(ac));
+    fd.set("ac", String(displayAc));
+    fd.set("acAuto", acAuto ? "on" : "");
     fd.set("initiative", String(initiative));
     fd.set("speed", String(speed));
     fd.set("proficiencyBonus", String(pb));
@@ -308,9 +341,10 @@ export default function MobileCharacterSheet(props: Props) {
     fd.set("bonds", bonds);
     fd.set("flaws", flaws);
     fd.set("featuresAndTraits", featuresAndTraits);
-    fd.set("spellcastingAbility", spellcastingAbility);
-    fd.set("spellSaveDc", String(spellSaveDc));
-    fd.set("spellAttackBonus", String(spellAttackBonus));
+    fd.set("spellcastingAbility", displaySpellcastingAbility);
+    fd.set("spellSaveDc", String(displaySpellSaveDc));
+    fd.set("spellAttackBonus", String(displaySpellAttackBonus));
+    fd.set("spellAuto", spellAuto ? "on" : "");
     fd.set("equipment", equipment);
     fd.set("inventory", JSON.stringify(inventory));
     fd.set("backstory", backstory);
@@ -346,8 +380,8 @@ export default function MobileCharacterSheet(props: Props) {
   const labelClass = "text-xs text-slate-400 block mb-1";
 
   const currentWeight = inventoryWeightWithoutGold(inventory);
-  const encumbrance = encumbranceStatus(stats.str, currentWeight);
-  const moveSpeed = effectiveSpeed(speed, stats.str, currentWeight);
+  const encumbrance = encumbranceStatus(effectiveStats.str, currentWeight);
+  const moveSpeed = effectiveSpeed(speed + equippedBonuses.speed, effectiveStats.str, currentWeight);
 
   function renderStatsTab() {
     return (
@@ -406,7 +440,7 @@ export default function MobileCharacterSheet(props: Props) {
           <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-slate-700/70 bg-slate-900/50 p-3 text-sm sm:grid-cols-3">
             <div>
               <span className="text-[11px] text-slate-400 block">Вес базовый</span>
-              <span className="font-bold text-amber-300">{carryingCapacity(stats.str)} фнт</span>
+              <span className="font-bold text-amber-300">{carryingCapacity(effectiveStats.str)} фнт</span>
             </div>
             <div>
               <span className="text-[11px] text-slate-400 block">Вес текущий</span>
@@ -424,7 +458,9 @@ export default function MobileCharacterSheet(props: Props) {
           <div className="grid grid-cols-2 gap-3">
             {ABILITY_KEYS.map((key) => {
               const score = stats[key] ?? 10;
-              const mod = abilityModifier(score);
+              const effective = effectiveStats[key] ?? score;
+              const mod = abilityModifier(effective);
+              const bonus = equippedBonuses.statBonus[key] || 0;
               return (
                 <div key={key} className="flex items-center gap-2 bg-slate-900/50 rounded-lg p-2">
                   <span className="font-semibold text-slate-300 w-10 text-sm">{ABILITY_NAMES[key]}</span>
@@ -437,7 +473,10 @@ export default function MobileCharacterSheet(props: Props) {
                       className="w-14 text-center text-lg font-bold bg-slate-700 border border-slate-600 rounded-lg text-white outline-none py-1"
                     />
                   ) : (
-                    <span className="w-14 text-center text-lg font-bold">{score}</span>
+                    <span className="w-14 text-center text-lg font-bold">{effective}</span>
+                  )}
+                  {bonus !== 0 && (
+                    <span className="text-[10px] text-emerald-300" title="Бонус экипированных предметов">{formatMod(bonus)}</span>
                   )}
                   <span className="w-8 text-center">
                     <Modifier val={mod} />
@@ -451,7 +490,7 @@ export default function MobileCharacterSheet(props: Props) {
         <Section title="Спасброски">
           <div className="space-y-1">
             {ABILITY_KEYS.map((key) => {
-              const score = stats[key] ?? 10;
+              const score = effectiveStats[key] ?? 10;
               const mod = abilityModifier(score);
               const proficient = savingThrows[key];
               const total = proficient ? mod + pb : mod;
@@ -482,7 +521,7 @@ export default function MobileCharacterSheet(props: Props) {
         <Section title="Навыки">
           <div className="space-y-1">
             {SKILL_KEYS.map((key) => {
-              const score = stats[SKILL_ABILITY[key]] ?? 10;
+              const score = effectiveStats[SKILL_ABILITY[key]] ?? 10;
               const mod = abilityModifier(score);
               const proficient = skills[key];
               const total = proficient ? mod + pb : mod;
@@ -516,47 +555,22 @@ export default function MobileCharacterSheet(props: Props) {
       </div>
     );
   }
-  /** Бонусы из описаний экипированных предметов (простые "+N к КД/СИЛ/..." в тексте). */
-  function getEquippedItemBonuses(): string[] {
-    const out: string[] = []
-    const labels: Record<string, string> = {
-      кд: "КД", "к классу доспеха": "КД",
-      сил: "СИЛ", сила: "СИЛ", лвк: "ЛВК", ловкость: "ЛВК",
-      вын: "ВЫН", телосложение: "ВЫН", инт: "ИНТ", интеллект: "ИНТ",
-      мдр: "МДР", мудрость: "МДР", хар: "ХАР", харизма: "ХАР",
-      скорости: "скорость", скорость: "скорость",
-      "макс. hp": "макс. HP", "максимум хитов": "макс. HP",
-      инициативе: "инициатива", инициатива: "инициатива",
-    }
-    for (const item of inventory) {
-      if (!item.equipped) continue
-      const re = /([+-]?\d+)\s*(?:к|на)\s*(?:броскам\s+attack\s+и\s+)?([а-яёА-ЯЁ. ]{2,18}?)(?=[,.;()]|и\s|$)/g
-      let m: RegExpExecArray | null
-      while ((m = re.exec(item.note || "")) !== null) {
-        const key = m[2].trim().toLowerCase().replace(/\s+/g, " ")
-        const label = Object.entries(labels).find(([k]) => key.startsWith(k) || key === k)?.[1]
-        if (label) out.push(`${item.name}: ${m[1]} к ${label}`)
-      }
-      const acRe = /КД\s*(\d+)(?:\s*\+\s*модификатор\s+Ловкости)?/i.exec(item.note || "")
-      if (acRe) out.push(`${item.name}: КД ${acRe[1]}${item.note?.includes("Ловкости") ? " + ЛВК" : ""}`)
-    }
-    return out
-  }
-
+  /** Атаки экипированного оружия: мод. характеристики + мастерство + бонус оружия. */
   function getEquippedWeaponAttacks() {
-    const strMod = abilityModifier(stats.str ?? 10);
-    const prof = pb || 2;
     const equippedWeapons = inventory.filter((it) => it.equipped && it.kind === "weapon");
-    const weaponAttacks = equippedWeapons.map((it) => {
-      const atk = it.atkBonus?.trim() || formatMod(strMod + prof);
-      const diceFromNote = /(?:^|\s)(\d+d\d+(?:[+-]\d+)?)/i.exec(it.note || "")?.[1] ?? ""
-      const dmg = it.damage?.trim() || diceFromNote || String(Math.max(1, 1 + strMod));
-      const typeFromNote = /(\w+ого|\w+его|\w+ого)\s+урона/i.exec(it.note || "")?.[1]
-      return { name: it.name || "Оружие", atkBonus: atk, damage: dmg, type: it.damageType || typeFromNote || "дробящий" };
-    });
+    const weaponAttacks = equippedWeapons.map((it) => weaponAttackForItem(it, effectiveStats, pb));
     if (weaponAttacks.length === 0) {
-      // D&D 5e: безоружный удар — рукопашная атака оружием, попадание = мод. СИЛ + бонус мастерства, урон = 1 + мод. СИЛ (дробящий).
-      weaponAttacks.push({ name: "Удар кулаком (безоружный)", atkBonus: formatMod(strMod + prof), damage: String(Math.max(1, 1 + strMod)), type: "дробящий" });
+      // D&D 5e: безоружный удар — попадание = мод. СИЛ + бонус мастерства, урон = 1 + мод. СИЛ (дробящий).
+      const strMod = abilityModifier(effectiveStats.str ?? 10);
+      const prof = pb || 0;
+      weaponAttacks.push({
+        name: "Удар кулаком (безоружный)",
+        atkBonus: formatMod(strMod + prof),
+        attackBreakdown: `СИЛ ${formatMod(strMod)} · мастерство ${formatMod(prof)}`,
+        damage: String(Math.max(1, 1 + strMod)),
+        damageBreakdown: `1 · СИЛ ${formatMod(strMod)}`,
+        type: "дробящий",
+      });
     }
     return weaponAttacks;
   }
@@ -591,11 +605,26 @@ export default function MobileCharacterSheet(props: Props) {
               )}
             </div>
             <div>
-              <label className={labelClass}>КД</label>
-              {canEdit ? (
+              <div className="flex items-center justify-between gap-1">
+                <label className={labelClass}>КД</label>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setAcAuto(!acAuto)}
+                    title="Авто: экипированная броня + щит + бонусы предметов и навыков"
+                    className={"mb-1 rounded px-1.5 py-0.5 text-[10px] font-semibold transition " + (acAuto ? "bg-emerald-900/50 text-emerald-300" : "bg-slate-700 text-slate-400")}
+                  >
+                    {acAuto ? "авто" : "вручную"}
+                  </button>
+                )}
+              </div>
+              {canEdit && !acAuto ? (
                 <NumberField min={1} value={ac} onValueChange={setAc} className={inputClass} />
               ) : (
-                <div className="text-lg font-bold">{ac}</div>
+                <div className={"text-lg font-bold " + (acAuto ? "text-emerald-300" : "")}>{displayAc}</div>
+              )}
+              {acAuto && (
+                <div className="mt-0.5 text-[10px] text-slate-500 truncate" title={derivedAc.breakdown}>{derivedAc.breakdown}</div>
               )}
             </div>
             <div>
@@ -603,7 +632,7 @@ export default function MobileCharacterSheet(props: Props) {
               {canEdit ? (
                 <NumberField allowNegative value={initiative} onValueChange={setInitiative} className={inputClass} />
               ) : (
-                <div className="text-lg font-bold">{formatMod(initiative)}</div>
+                <div className="text-lg font-bold">{formatMod(initiative + equippedBonuses.initiative)}</div>
               )}
             </div>
             <div>
@@ -676,40 +705,91 @@ export default function MobileCharacterSheet(props: Props) {
               )}
             </div>
           </div>
-        </Section>
-
-        <Section title="Спасброски от смерти">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-slate-400 w-16">Успехи:</span>
+          {/* Спасброски от смерти: компактно в полстроки под вдохновением */}
+          <div className="mt-2 border-t border-slate-700/70 pt-2 flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-slate-400 shrink-0">СБ У</span>
+            <div className="flex items-center gap-1">
               {[0, 1, 2].map((i) => (
                 <button
-                  key={i}
+                  type="button"
+                  key={"ds-s" + i}
                   disabled={!canEdit}
+                  aria-label={`Успех ${i + 1}`}
                   onClick={() => setDeathSaveSuccesses(i + 1 === deathSaveSuccesses ? i : deathSaveSuccesses > i ? i : i + 1)}
-                  className={"w-8 h-8 rounded-full transition " + (i < deathSaveSuccesses ? "bg-green-600" : "border-2 border-slate-600")}
+                  className={"w-4 h-4 rounded-full transition " + (i < deathSaveSuccesses ? "bg-green-600" : "border border-slate-600")}
                 />
               ))}
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-slate-400 w-16">Провалы:</span>
+            <span className="text-slate-600">/</span>
+            <span className="text-slate-400 shrink-0">П</span>
+            <div className="flex items-center gap-1">
               {[0, 1, 2].map((i) => (
                 <button
-                  key={i}
+                  type="button"
+                  key={"ds-f" + i}
                   disabled={!canEdit}
+                  aria-label={`Провал ${i + 1}`}
                   onClick={() => setDeathSaveFailures(i + 1 === deathSaveFailures ? i : deathSaveFailures > i ? i : i + 1)}
-                  className={"w-8 h-8 rounded-full transition " + (i < deathSaveFailures ? "bg-red-600" : "border-2 border-slate-600")}
+                  className={"w-4 h-4 rounded-full transition " + (i < deathSaveFailures ? "bg-red-600" : "border border-slate-600")}
                 />
               ))}
             </div>
           </div>
         </Section>
+
+        <Section title="Инвентарь (в бою)" extra={canEdit ? undefined : <SortToggle />}>
+          {canEdit ? (
+            <InventoryEditor
+              items={inventory}
+              onItemsChange={setInventory}
+              catalogItems={catalogItems}
+            />
+          ) : inventory.length === 0 ? (
+            <p className="text-sm text-slate-500">Инвентарь пуст.</p>
+          ) : (
+            <div className="space-y-2">
+              {sortByMode(inventory, sortMode).map((item) => {
+                const preview = item.kind === "weapon" ? weaponAttackForItem(item, effectiveStats, pb) : null;
+                return (
+                  <div key={item.id} className={"flex items-start justify-between gap-3 rounded-lg border px-3 py-2 " + (item.equipped ? "border-emerald-700/60 bg-emerald-950/20" : "border-slate-700 bg-slate-900/50") }>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {item.equipped && <span className="rounded bg-emerald-900/50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">экипировано</span>}
+                        <span className="text-sm font-medium text-slate-200">{item.name || "(без названия)"}</span>
+                        {item.kind === "weapon" && <span className="text-[10px] text-amber-400">оружие</span>}
+                        {item.kind === "armor" && <span className="text-[10px] text-cyan-400">доспех</span>}
+                        {item.qty > 1 && <span className="text-xs text-amber-400">x{item.qty}</span>}
+                        <span className="text-[11px] text-slate-500">{formatWeight(item.weight)} фнт.</span>
+                      </div>
+                      {item.note && <p className="mt-0.5 text-xs text-slate-400">{item.note}</p>}
+                      {preview && (
+                        <p className="mt-0.5 text-[11px] text-slate-400">
+                          Атака: <span className="font-mono text-amber-300">{preview.atkBonus}</span> ({preview.attackBreakdown}) · Урон: <span className="font-mono text-slate-200">{preview.damage}</span> ({preview.damageBreakdown}) · {preview.type}
+                        </p>
+                      )}
+                      {item.kind === "armor" && (
+                        <p className="mt-0.5 text-[11px] text-slate-400">
+                          {item.shield ? "Щит (+2 КД)" : item.ac > 0 ? `КД ${item.ac}${item.dexCap === null ? " + ЛВК" : item.dexCap === 0 ? " без ЛВК" : ` + ЛВК (макс. +${item.dexCap})`}` : "Доспех"}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div className="mt-3 border-t border-slate-700 pt-3 flex items-center justify-between gap-3 text-sm">
+            <span className="text-slate-400">Общий вес</span>
+            <span className="font-semibold text-amber-300">{formatWeight(currentWeight)} фнт.</span>
+          </div>
+        </Section>
+
         <Section title="Атаки">
           <div className="space-y-2">
-            <p className="text-[11px] text-slate-500">Экипированное оружие из инвентаря попадает сюда автоматически. Если оружия нет — используется безоружный удар (1 + мод. СИЛ, дробящий).</p>
-            {getEquippedItemBonuses().length > 0 && (
+            <p className="text-[11px] text-slate-500">Экипированное оружие из инвентаря попадает сюда автоматически: мод. характеристики + мастерство + бонус оружия. Если оружия нет — безоружный удар (1 + мод. СИЛ, дробящий).</p>
+            {equippedBonuses.badges.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {getEquippedItemBonuses().map((b, i) => (
+                {equippedBonuses.badges.map((b, i) => (
                   <span key={i} className="rounded bg-emerald-900/40 border border-emerald-700/40 px-2 py-0.5 text-[11px] text-emerald-300">{b}</span>
                 ))}
               </div>
@@ -718,10 +798,11 @@ export default function MobileCharacterSheet(props: Props) {
               <div key={"eq-"+i} className="bg-emerald-950/20 border border-emerald-800/40 rounded-lg p-3">
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <div><span className="text-[10px] text-slate-500 block">Название</span><span className="font-semibold text-slate-200">{atk.name}</span></div>
-                  <div><span className="text-[10px] text-slate-500 block">Бонус</span><span className="font-mono text-amber-300">{atk.atkBonus}</span></div>
-                  <div><span className="text-[10px] text-slate-500 block">Урон</span><span className="font-mono text-slate-200">{atk.damage}</span></div>
+                  <div><span className="text-[10px] text-slate-500 block">Бонус атаки</span><span className="font-mono text-amber-300">{atk.atkBonus}</span></div>
+                  <div><span className="text-[10px] text-slate-500 block">Урон</span><span className="font-mono text-slate-200">{atk.damage} {atk.type}</span></div>
                   <div><span className="text-[10px] text-slate-500 block">Тип</span><span className="text-slate-300">{atk.type}</span></div>
                 </div>
+                <div className="mt-1 text-[10px] text-slate-500">{atk.attackBreakdown} · урон: {atk.damageBreakdown}</div>
               </div>
             ))}
             <div className="flex items-center justify-between mt-3">
@@ -761,48 +842,11 @@ export default function MobileCharacterSheet(props: Props) {
             ))}
           </div>
         </Section>
-
-        <Section title="Инвентарь (в бою)" extra={canEdit ? undefined : <SortToggle />}>
-          {canEdit ? (
-            <InventoryEditor
-              items={inventory}
-              onItemsChange={setInventory}
-              catalogItems={catalogItems}
-            />
-          ) : inventory.length === 0 ? (
-            <p className="text-sm text-slate-500">Инвентарь пуст.</p>
-          ) : (
-            <div className="space-y-2">
-              {sortByMode(inventory, sortMode).map((item) => (
-                <div key={item.id} className={"flex items-start justify-between gap-3 rounded-lg border px-3 py-2 " + (item.equipped ? "border-emerald-700/60 bg-emerald-950/20" : "border-slate-700 bg-slate-900/50") }>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {item.equipped && <span className="rounded bg-emerald-900/50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">экипировано</span>}
-                      <span className="text-sm font-medium text-slate-200">{item.name || "(без названия)"}</span>
-                      {item.kind === "weapon" && <span className="text-[10px] text-amber-400">оружие</span>}
-                      {item.kind === "armor" && <span className="text-[10px] text-cyan-400">доспех</span>}
-                      {item.qty > 1 && <span className="text-xs text-amber-400">x{item.qty}</span>}
-                      <span className="text-[11px] text-slate-500">{formatWeight(item.weight)} фнт.</span>
-                    </div>
-                    {item.note && <p className="mt-0.5 text-xs text-slate-400">{item.note}</p>}
-                    {item.kind === "weapon" && (item.atkBonus || item.damage) && (
-                      <p className="mt-0.5 text-[11px] text-slate-400">Атака: {item.atkBonus || "—"} · Урон: {item.damage || "—"} {item.damageType}</p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          <div className="mt-3 border-t border-slate-700 pt-3 flex items-center justify-between gap-3 text-sm">
-            <span className="text-slate-400">Общий вес</span>
-            <span className="font-semibold text-amber-300">{formatWeight(currentWeight)} фнт.</span>
-          </div>
-        </Section>
       </div>
     );
   }
   function renderAbilitiesTab() {
-    const shown = sortByMode(characterAbilities, sortMode);
+    const shown = sortByMode(canEdit ? characterAbilities : characterAbilities.filter((a) => a.equipped), sortMode);
     return (
       <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
         <Section
@@ -854,29 +898,43 @@ export default function MobileCharacterSheet(props: Props) {
     return (
       <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
         <Section title="Параметры магии">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-[11px] text-slate-500">
+              {spellAuto ? "Авто: 8 + PB + мод. х-ки · мод. х-ки + PB" : "Ручные значения"}
+            </span>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setSpellAuto(!spellAuto)}
+                className={"rounded px-2 py-0.5 text-[10px] font-semibold transition " + (spellAuto ? "bg-emerald-900/50 text-emerald-300" : "bg-slate-700 text-slate-400")}
+              >
+                {spellAuto ? "авто" : "вручную"}
+              </button>
+            )}
+          </div>
           <div className="grid grid-cols-3 gap-2 text-sm">
             <div>
               <label className={labelClass}>Х-ка</label>
-              {canEdit ? (
+              {canEdit && !spellAuto ? (
                 <input value={spellcastingAbility} onChange={(e) => setSpellcastingAbility(e.target.value)} className={inputClass} placeholder="ИНТ" />
               ) : (
-                <div className="font-bold">{spellcastingAbility}</div>
+                <div className={"font-bold " + (spellAuto ? "text-emerald-300" : "")}>{displaySpellcastingAbility || "—"}</div>
               )}
             </div>
             <div>
               <label className={labelClass}>DC</label>
-              {canEdit ? (
+              {canEdit && !spellAuto ? (
                 <NumberField min={0} value={spellSaveDc} onValueChange={setSpellSaveDc} className={inputClass} />
               ) : (
-                <div className="font-bold">{spellSaveDc}</div>
+                <div className={"font-bold " + (spellAuto ? "text-emerald-300" : "")}>{displaySpellSaveDc}</div>
               )}
             </div>
             <div>
               <label className={labelClass}>Бонус</label>
-              {canEdit ? (
+              {canEdit && !spellAuto ? (
                 <input value={spellAttackBonus} onChange={(e) => setSpellAttackBonus(e.target.value)} className={inputClass} />
               ) : (
-                <div className="font-bold">{spellAttackBonus}</div>
+                <div className={"font-bold " + (spellAuto ? "text-emerald-300" : "")}>{displaySpellAttackBonus || "—"}</div>
               )}
             </div>
           </div>
@@ -890,11 +948,11 @@ export default function MobileCharacterSheet(props: Props) {
               inputClass={inputClass}
               spells={catalogSpells}
             />
-          ) : spellEntries.length === 0 ? (
-            <p className="text-sm text-slate-500">Заклинаний нет.</p>
+          ) : spellEntries.filter((s) => s.equipped).length === 0 ? (
+            <p className="text-sm text-slate-500">Подготовленных заклинаний нет.</p>
           ) : (
             <div className="space-y-4">
-              {groupSpellsByLevel(spellEntries).map((group) => (
+              {groupSpellsByLevel(spellEntries.filter((s) => s.equipped)).map((group) => (
                 <div key={group.level}>
                   <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                     {spellLevelLabel(group.level)}
@@ -958,7 +1016,7 @@ export default function MobileCharacterSheet(props: Props) {
               <span className="font-semibold text-amber-300">{formatWeight(currentWeight)} фнт.</span>
             </div>
             <p className="text-[11px] text-slate-500">
-              Переноска (D&amp;D 5e): до {formatWeight(stats.str * 5)} фнт. без штрафа. Больше нормы — скорость -10, свыше x2 — -20, свыше x3 (макс. {formatWeight(stats.str * 15)}) — скорость падает до 0.
+              Переноска (D&amp;D 5e): до {formatWeight(effectiveStats.str * 5)} фнт. без штрафа. Больше нормы — скорость -10, свыше x2 — -20, свыше x3 (макс. {formatWeight(effectiveStats.str * 15)}) — скорость падает до 0.
             </p>
             <div className={"rounded-lg border px-3 py-2 text-sm " + (encumbrance.stage === "over" ? "border-red-700/60 bg-red-950/30 text-red-200" : encumbrance.stage === "heavy" ? "border-red-700/50 bg-red-950/20 text-red-300" : encumbrance.stage === "encumbered" ? "border-amber-700/50 bg-amber-950/20 text-amber-200" : "border-emerald-800/50 bg-emerald-950/20 text-emerald-300") }>
               <div className="font-semibold">{encumbrance.label}</div>

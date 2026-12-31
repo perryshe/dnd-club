@@ -5,6 +5,7 @@ import NumberField from "@/components/number-field"
 import CatalogPicker from "@/components/catalog-picker"
 import SortToggle, { sortByMode, useSortMode } from "@/components/sort-toggle"
 import {
+  deriveItemStatsFromNote,
   formatWeight,
   inventoryWeightWithoutGold,
   itemWeight,
@@ -35,7 +36,11 @@ function makeId(): string {
 }
 
 function newItem(): InventoryItem {
-  return { id: makeId(), name: "", qty: 1, note: "", weight: 0, equipped: false, kind: "other", atkBonus: "", damage: "", damageType: "" }
+  return {
+    id: makeId(), name: "", qty: 1, note: "", weight: 0, equipped: false, kind: "other",
+    attackAbility: "", damageDice: "", weaponBonus: 0, atkBonus: "", damage: "", damageType: "",
+    ac: 0, dexCap: null, shield: false,
+  }
 }
 
 export default function InventoryEditor({
@@ -65,10 +70,11 @@ export default function InventoryEditor({
       updateItem(existing.id, { qty: existing.qty + 1 })
       return
     }
+    const derived = deriveItemStatsFromNote(entry.name, entry.description)
     const lower = `${entry.name} ${entry.category}`.toLowerCase()
-    const kind = /оруж|меч|лук|топор|кинжал|копь|молот|посох|арбалет/.test(lower)
+    const kind = /оруж|меч|лук|топор|кинжал|копь|молот|посох|арбалет|булав|дубин|цеп|глеф|серп|пика|трезубец|хлыст|праща|клуб|секира/.test(lower)
       ? "weapon"
-      : /доспех|брон|щит|лат|кольчуг|кожан/.test(lower)
+      : derived.shield || derived.ac > 0 || /доспех|брон|щит|лат|кольчуг|кожан/.test(lower)
         ? "armor"
         : "other"
     onItemsChange([
@@ -81,9 +87,15 @@ export default function InventoryEditor({
         weight: entry.weight,
         equipped: false,
         kind,
+        attackAbility: derived.attackAbility,
+        damageDice: derived.damageDice,
+        weaponBonus: 0,
         atkBonus: "",
         damage: "",
-        damageType: entry.category || "",
+        damageType: derived.damageType || entry.category || "",
+        ac: derived.ac,
+        dexCap: derived.dexCap,
+        shield: derived.shield,
       },
     ])
   }
@@ -184,28 +196,49 @@ export default function InventoryEditor({
               <input
                 value={item.note}
                 onChange={(e) => updateItem(item.id, { note: e.target.value })}
-                placeholder="Описание / бонус (для экипированного учитывай вручную в статах или в заметке)"
+                placeholder="Описание / бонус (экипированное: «+1 к КД», «+2 к СИЛ» и т.п. учитываются автоматически)"
                 className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-slate-300 text-xs outline-none focus:border-amber-400"
               />
             </div>
 
             {showWeaponFields && item.kind === "weapon" && (
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <div>
-                  <label className="text-[10px] text-slate-500 block mb-0.5">Бонус атаки</label>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Х-ка атаки</label>
+                  <select
+                    value={item.attackAbility}
+                    onChange={(e) => updateItem(item.id, { attackAbility: e.target.value as InventoryItem["attackAbility"] })}
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
+                  >
+                    <option value="">Авто</option>
+                    <option value="str">СИЛ</option>
+                    <option value="dex">ЛВК</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Кубик урона</label>
                   <input
-                    value={item.atkBonus}
-                    onChange={(e) => updateItem(item.id, { atkBonus: e.target.value })}
-                    placeholder="+5"
+                    value={item.damageDice}
+                    onChange={(e) => updateItem(item.id, { damageDice: e.target.value })}
+                    placeholder="1d8"
                     className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] text-slate-500 block mb-0.5">Урон</label>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Бонус оружия</label>
+                  <NumberField
+                    allowNegative
+                    value={item.weaponBonus}
+                    onValueChange={(weaponBonus) => updateItem(item.id, { weaponBonus })}
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Доп. к попаданию</label>
                   <input
-                    value={item.damage}
-                    onChange={(e) => updateItem(item.id, { damage: e.target.value })}
-                    placeholder="1d8+3"
+                    value={item.atkBonus}
+                    onChange={(e) => updateItem(item.id, { atkBonus: e.target.value })}
+                    placeholder="+0"
                     className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
                   />
                 </div>
@@ -218,6 +251,45 @@ export default function InventoryEditor({
                     className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
                   />
                 </div>
+              </div>
+            )}
+            {item.kind === "armor" && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Базовый КД</label>
+                  <NumberField
+                    min={0}
+                    max={30}
+                    value={item.ac}
+                    onValueChange={(ac) => updateItem(item.id, { ac })}
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Макс. ЛВК</label>
+                  <select
+                    value={item.dexCap === null ? "none" : String(item.dexCap ?? 0)}
+                    onChange={(e) => updateItem(item.id, { dexCap: e.target.value === "none" ? null : Number(e.target.value) })}
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
+                  >
+                    <option value="none">Без лимита</option>
+                    <option value="0">Без ЛВК</option>
+                    <option value="1">+1</option>
+                    <option value="2">+2</option>
+                    <option value="3">+3</option>
+                    <option value="4">+4</option>
+                    <option value="5">+5</option>
+                  </select>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs text-slate-300 self-end pb-1.5">
+                  <input
+                    type="checkbox"
+                    checked={item.shield}
+                    onChange={(e) => updateItem(item.id, { shield: e.target.checked })}
+                    className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-cyan-500"
+                  />
+                  Щит (+2 КД)
+                </label>
               </div>
             )}
             <div className="text-[10px] text-slate-500">

@@ -18,6 +18,14 @@ import {
   normalizeSpellEntries,
   type SpellEntry,
 } from "@/lib/dnd-spells"
+import {
+  abilityKeyFromLabel,
+  applyStatBonuses,
+  computeDerivedAc,
+  computeSpellParams,
+  getEquippedBonuses,
+  spellcastingAbilityForClass,
+} from "@/lib/character-derivation"
 
 const ABILITIES = [
   { label: "СИЛ", name: "str" },
@@ -254,6 +262,33 @@ export default function CharacterForm({
     }
     formData.set("spells", JSON.stringify(spells))
 
+    // Авторасчёт КД и параметров магии по D&D 5e (с учётом экипировки).
+    const equippedBonuses = getEquippedBonuses(inventory, characterAbilities)
+    const effectiveStats = applyStatBonuses(abilityScores, equippedBonuses.statBonus)
+    const charClass = String(formData.get("class") ?? "")
+    const pb = Math.max(1, Math.min(6, Number(formData.get("proficiencyBonus")) || 2))
+    if (formData.get("spellAuto") === "on") {
+      const ability =
+        abilityKeyFromLabel(String(formData.get("spellcastingAbility") ?? "")) ||
+        spellcastingAbilityForClass(charClass)
+      const params = computeSpellParams(effectiveStats, pb, ability)
+      formData.set("spellcastingAbility", params.spellcastingAbility)
+      formData.set("spellSaveDc", String(params.spellSaveDc))
+      formData.set("spellAttackBonus", params.spellAttackBonus)
+    }
+    if (formData.get("acAuto") === "on") {
+      const derivedAc = computeDerivedAc({
+        stats: effectiveStats,
+        baseAc: Number(formData.get("ac")) || 10,
+        charClass,
+        inventory,
+        abilities: characterAbilities,
+        bonuses: equippedBonuses,
+        auto: true,
+      })
+      formData.set("ac", String(derivedAc.ac))
+    }
+
     try {
       if (isEdit) {
         await updateCharacter(character.id, formData)
@@ -390,6 +425,10 @@ export default function CharacterForm({
           <div>
             <label className={labelClass}>КД (Класс брони)</label>
             <NumberField name="ac" min={1} value={ac} onValueChange={setAc} className={inputClass} />
+            <label className="flex items-center gap-2 mt-1 cursor-pointer">
+              <input name="acAuto" type="checkbox" defaultChecked={sheet.acAuto !== false} className="w-4 h-4 accent-emerald-500" />
+              <span className="text-xs text-slate-400">Авто: броня + щит + бонусы</span>
+            </label>
           </div>
           <div>
             <label className={labelClass}>Инициатива</label>
@@ -596,6 +635,10 @@ export default function CharacterForm({
 
       <div className={sectionClass}>
         <h2 className="text-lg font-bold mb-4 text-amber-400">Магия</h2>
+        <label className="flex items-center gap-2 mb-3 cursor-pointer">
+          <input name="spellAuto" type="checkbox" defaultChecked={sheet.spellAuto !== false} className="w-4 h-4 accent-emerald-500" />
+          <span className="text-xs text-slate-400">Авто: 8 + PB + мод. х-ки (DC) и мод. х-ки + PB (атака), х-ка по классу</span>
+        </label>
         <div className="grid md:grid-cols-3 gap-4 mb-4">
           <div>
             <label className={labelClass}>Заговорная х-ка</label>
