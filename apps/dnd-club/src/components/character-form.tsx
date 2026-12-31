@@ -9,7 +9,7 @@ import NumberField from "@/components/number-field"
 import InventoryEditor from "@/components/inventory-editor"
 import SpellEditor from "@/components/spell-editor"
 import AbilityEditor from "@/components/ability-editor"
-import { normalizeInventory, inventoryWeight, type InventoryItem } from "@/lib/inventory"
+import { normalizeInventory, inventoryWeightWithoutGold, type InventoryItem } from "@/lib/inventory"
 import { carryingCapacity, effectiveSpeed, encumbranceStatus } from "@/lib/encumbrance"
 import { applyAbilityEffect, normalizeAbilities, type CharacterAbility } from "@/lib/character-abilities"
 import type { CatalogAbility, CatalogItem, CatalogSpell } from "@/lib/catalog-types"
@@ -271,7 +271,7 @@ export default function CharacterForm({
 
   const labelClass = "text-sm text-slate-400 block mb-1"
   const sectionClass = "bg-slate-800/50 rounded-xl p-6"
-  const currentWeight = inventoryWeight(inventory, gold)
+  const currentWeight = inventoryWeightWithoutGold(inventory)
   const encumbrance = encumbranceStatus(abilityScores.str, currentWeight)
   const moveSpeed = effectiveSpeed(speed, abilityScores.str, currentWeight)
 
@@ -625,11 +625,9 @@ export default function CharacterForm({
       </div>
 
       <div className={sectionClass}>
-        <h2 className="text-lg font-bold mb-4 text-amber-400">Золото и инвентарь</h2>
+        <h2 className="text-lg font-bold mb-4 text-amber-400">Инвентарь</h2>
         <InventoryEditor
-          gold={gold}
-          onGoldChange={setGold}
-          items={inventory}
+items={inventory}
           onItemsChange={setInventory}
           catalogItems={catalogItems}
         />

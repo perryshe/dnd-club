@@ -4,6 +4,12 @@ export type CharacterAbility = {
   description: string
   effectStat: string
   effectValue: number
+  /** Экипировано/активно — можно использовать. */
+  equipped: boolean
+  /** Максимум использований (0 = без лимита). */
+  maxUses: number
+  /** Уже использовано. */
+  used: number
 }
 
 function makeId() {
@@ -22,12 +28,19 @@ export function normalizeAbilities(raw: unknown): CharacterAbility[] {
       const effectStat = typeof a.effectStat === "string" && ALLOWED.has(a.effectStat) ? a.effectStat : ""
       const effectValueRaw = Number(a.effectValue)
       const effectValue = Number.isFinite(effectValueRaw) ? Math.max(-999, Math.min(999, Math.round(effectValueRaw))) : 0
+      const maxUsesRaw = Number(a.maxUses)
+      const usedRaw = Number(a.used)
+      const maxUses = Number.isFinite(maxUsesRaw) ? Math.max(0, Math.min(20, Math.floor(maxUsesRaw))) : 0
+      const used = Number.isFinite(usedRaw) ? Math.max(0, Math.min(maxUses, Math.floor(usedRaw))) : 0
       return {
         id: typeof a.id === "string" && a.id ? a.id.slice(0, 64) : makeId(),
         name,
         description: typeof a.description === "string" ? a.description.trim().slice(0, 2000) : "",
         effectStat,
         effectValue: effectStat ? effectValue : 0,
+        equipped: a.equipped === undefined ? true : Boolean(a.equipped),
+        maxUses,
+        used,
       } as CharacterAbility
     })
     .filter((x): x is CharacterAbility => x !== null)
@@ -35,7 +48,7 @@ export function normalizeAbilities(raw: unknown): CharacterAbility[] {
 
 export { abilityEffectLabel } from "@/lib/catalog-types"
 
-/** Применить эффект умения к значениям формы. Возвращает патч. */
+/** Возвращает дельтуCharacteristic/HP для применения или отката эффекта умения. */
 export function abilityEffectPatch(
   effectStat: string,
   effectValue: number,
@@ -52,7 +65,7 @@ export function abilityEffectPatch(
 
 const ABILITY_SCORE_KEYS = new Set(["str", "dex", "con", "int", "wis", "cha"])
 
-/** Применить эффект один раз через сеттеры формы (вызывается при добавлении из каталога). */
+/** Применяет дельту эффекта умения к полям листа (при добавлении/смене/удалении). */
 export function applyAbilityEffect(
   effectStat: string,
   effectValue: number,

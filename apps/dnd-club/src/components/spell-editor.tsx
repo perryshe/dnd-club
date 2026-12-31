@@ -5,11 +5,13 @@ import {
   emptySpellEntry,
   SPELL_LEVELS,
   SPELL_SCHOOLS,
+  spellEntryFromStandard,
   type SpellEntry,
 } from "@/lib/dnd-spells"
 import type { CatalogSpell } from "@/lib/catalog-types"
 import CatalogPicker from "@/components/catalog-picker"
 import SortToggle, { sortByMode, useSortMode } from "@/components/sort-toggle"
+import UsageBoxes from "@/components/usage-boxes"
 
 type Props = {
   entries: SpellEntry[]
@@ -20,12 +22,6 @@ type Props = {
 
 const fieldClass =
   "w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none text-sm"
-
-function makeSpellId(): string {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `spell-${Math.random().toString(36).slice(2)}`
-}
 
 export default function SpellEditor({
   entries,
@@ -52,12 +48,13 @@ export default function SpellEditor({
     onChange([
       ...entries,
       {
-        id: makeSpellId(),
-        name: spell.name,
-        level: spell.level,
-        school: spell.school,
-        description: spell.description,
-        url: spell.url,
+        ...spellEntryFromStandard({
+          name: spell.name,
+          level: spell.level,
+          school: spell.school,
+          description: spell.description,
+        }),
+        url: spell.url || "",
       },
     ])
   }
@@ -78,14 +75,14 @@ export default function SpellEditor({
             onClick={() => onChange([...entries, emptySpellEntry()])}
             className="shrink-0 rounded-lg border border-amber-700/60 bg-amber-900/20 px-3 py-2 text-sm font-semibold text-amber-300 transition hover:border-amber-500"
           >
-            + Своё заклинание
+            + Свое заклинание
           </button>
         </div>
       </div>
 
       {entries.length === 0 && (
         <p className="text-sm text-slate-500">
-          Пока пусто. Выбери заклинание из каталога или добавь своё.
+          Заклинаний нет. Выберите из каталога или добавьте своё.
         </p>
       )}
 
@@ -93,14 +90,23 @@ export default function SpellEditor({
         {sorted.map((entry) => (
           <div
             key={entry.id}
-            className="rounded-xl border border-slate-700 bg-slate-900/50 p-3 space-y-2"
+            className={"rounded-xl border p-3 space-y-2 " + (entry.equipped ? "border-cyan-700/60 bg-cyan-950/20" : "border-slate-700 bg-slate-900/50")}
           >
             <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-300 shrink-0">
+                <input
+                  type="checkbox"
+                  checked={entry.equipped}
+                  onChange={(e) => updateEntry(entry.id, { equipped: e.target.checked })}
+                  className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-cyan-500"
+                />
+                <span className={entry.equipped ? "text-cyan-300 font-semibold" : "text-slate-400"}>Экипировано</span>
+              </label>
               <input
                 value={entry.name}
                 onChange={(e) => updateEntry(entry.id, { name: e.target.value })}
                 placeholder="Название заклинания"
-                className={inputClass + " flex-1 min-w-[160px]"}
+                className={inputClass + " flex-1 min-w-[140px]"}
               />
               <select
                 value={entry.level}
@@ -124,14 +130,14 @@ export default function SpellEditor({
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 value={entry.school}
                 onChange={(e) => updateEntry(entry.id, { school: e.target.value })}
                 aria-label="Школа магии"
                 className="w-40 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-xs outline-none focus:border-amber-400"
               >
-                <option value="">Школа…</option>
+                <option value="">Школа</option>
                 {SPELL_SCHOOLS.map((school) => (
                   <option key={school} value={school}>
                     {school}
@@ -141,8 +147,31 @@ export default function SpellEditor({
               <input
                 value={entry.url}
                 onChange={(e) => updateEntry(entry.id, { url: e.target.value })}
-                placeholder="Ссылка на описание (необязательно)"
-                className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-slate-300 text-xs outline-none focus:border-amber-400"
+                placeholder="Ссылка на заклинание"
+                className="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-slate-300 text-xs outline-none focus:border-amber-400"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <label className="text-[11px] text-slate-500">Лимит использований (0 = без лимита)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={entry.maxUses}
+                  onChange={(e) => {
+                    const max = Math.max(0, Math.min(20, Math.floor(Number(e.target.value) || 0)))
+                    updateEntry(entry.id, { maxUses: max, used: Math.min(entry.used, max) })
+                  }}
+                  className="w-16 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs text-center outline-none focus:border-amber-400"
+                />
+              </div>
+              <UsageBoxes
+                max={entry.maxUses}
+                used={entry.used}
+                color="cyan"
+                onChange={(used) => updateEntry(entry.id, { used })}
               />
             </div>
 
@@ -150,7 +179,7 @@ export default function SpellEditor({
               value={entry.description}
               onChange={(e) => updateEntry(entry.id, { description: e.target.value })}
               rows={3}
-              placeholder="Описание / параметры"
+              placeholder="Описание / эффект заклинания"
               className="w-full px-3 py-2 rounded-lg bg-slate-800/70 border border-slate-700 text-slate-200 text-xs outline-none focus:border-amber-400 resize-y"
             />
           </div>

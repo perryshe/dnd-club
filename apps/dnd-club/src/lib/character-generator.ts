@@ -420,6 +420,11 @@ function buildInventory(kit: KitEntry[]): InventoryItem[] {
     qty: entry.qty,
     note: "",
     weight: WEIGHTS.get(entry.name) ?? 0,
+    equipped: false,
+    kind: "other",
+    atkBonus: "",
+    damage: "",
+    damageType: "",
   }))
 }
 

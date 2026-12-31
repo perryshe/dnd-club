@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useMemo } from "react"
 import NumberField from "@/components/number-field"
@@ -6,19 +6,23 @@ import CatalogPicker from "@/components/catalog-picker"
 import SortToggle, { sortByMode, useSortMode } from "@/components/sort-toggle"
 import {
   formatWeight,
-  inventoryWeight,
+  inventoryWeightWithoutGold,
   itemWeight,
   type InventoryItem,
 } from "@/lib/inventory"
 import type { CatalogItem } from "@/lib/catalog-types"
 
 type Props = {
-  gold: number
-  onGoldChange: (value: number) => void
   items: InventoryItem[]
   onItemsChange: (items: InventoryItem[]) => void
   inputClass?: string
   catalogItems?: CatalogItem[]
+  /** Показывать поля оружия (атака/урон). */
+  showWeaponFields?: boolean
+  /** @deprecated золото больше не используется */
+  gold?: number
+  /** @deprecated золото больше не используется */
+  onGoldChange?: (value: number) => void
 }
 
 const fieldClass =
@@ -31,20 +35,19 @@ function makeId(): string {
 }
 
 function newItem(): InventoryItem {
-  return { id: makeId(), name: "", qty: 1, note: "", weight: 0 }
+  return { id: makeId(), name: "", qty: 1, note: "", weight: 0, equipped: false, kind: "other", atkBonus: "", damage: "", damageType: "" }
 }
 
 export default function InventoryEditor({
-  gold,
-  onGoldChange,
   items,
   onItemsChange,
   inputClass = fieldClass,
   catalogItems = [],
+  showWeaponFields = true,
 }: Props) {
   const sort = useSortMode()
   const shown = useMemo(() => sortByMode(items, sort), [items, sort])
-  const total = inventoryWeight(items, gold)
+  const total = inventoryWeightWithoutGold(items)
 
   function updateItem(id: string, patch: Partial<InventoryItem>) {
     onItemsChange(items.map((item) => (item.id === id ? { ...item, ...patch } : item)))
@@ -62,6 +65,12 @@ export default function InventoryEditor({
       updateItem(existing.id, { qty: existing.qty + 1 })
       return
     }
+    const lower = `${entry.name} ${entry.category}`.toLowerCase()
+    const kind = /оруж|меч|лук|топор|кинжал|копь|молот|посох|арбалет/.test(lower)
+      ? "weapon"
+      : /доспех|брон|щит|лат|кольчуг|кожан/.test(lower)
+        ? "armor"
+        : "other"
     onItemsChange([
       ...items,
       {
@@ -70,130 +79,152 @@ export default function InventoryEditor({
         qty: 1,
         note: entry.description,
         weight: entry.weight,
+        equipped: false,
+        kind,
+        atkBonus: "",
+        damage: "",
+        damageType: entry.category || "",
       },
     ])
   }
 
   return (
     <div className="space-y-4">
-      <div>
-        <label className="text-xs text-slate-400 block mb-1">Золото (зм)</label>
-        <div className="flex items-center gap-2">
-          <NumberField
-            min={0}
-            value={gold}
-            onValueChange={onGoldChange}
-            className={inputClass + " text-center font-bold"}
-          />
-        </div>
-        <div className="mt-2 grid grid-cols-4 gap-2">
-          {[-10, -1, 1, 10].map((delta) => (
-            <button
-              key={delta}
-              type="button"
-              onClick={() => onGoldChange(Math.max(0, gold + delta))}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:border-amber-500/60 transition"
-            >
-              {delta > 0 ? `+${delta}` : delta}
-            </button>
-          ))}
-        </div>
-        <p className="mt-1 text-[11px] text-slate-500">
-          {gold} зм · вес {formatWeight(gold / 50)} (50 монет = 1 фунт)
-        </p>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-slate-400">Предметы инвентаря</span>
+        <span className="text-[11px] text-slate-500">Всего: {items.length} · Вес: {formatWeight(total)} фнт.</span>
       </div>
 
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs text-slate-400">Инвентарь</span>
-          <span className="text-[11px] text-slate-500">позиций: {items.length}</span>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <CatalogPicker
+          kind="item"
+          items={catalogItems}
+          onPick={addCatalogItem}
+          className="flex-1"
+        />
+        <div className="flex items-center gap-2">
+          <SortToggle />
+          <button
+            type="button"
+            onClick={() => onItemsChange([...items, newItem()])}
+            className="shrink-0 rounded-lg border border-amber-700/60 bg-amber-900/20 px-3 py-2 text-sm font-semibold text-amber-300 transition hover:border-amber-500"
+          >
+            + Свой предмет
+          </button>
         </div>
+      </div>
 
-        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-          <CatalogPicker
-            kind="item"
-            items={catalogItems}
-            onPick={addCatalogItem}
-            className="flex-1"
-          />
-          <div className="flex items-center gap-2">
-            <SortToggle />
-            <button
-              type="button"
-              onClick={() => onItemsChange([...items, newItem()])}
-              className="shrink-0 rounded-lg border border-amber-700/60 bg-amber-900/20 px-3 py-2 text-sm font-semibold text-amber-300 transition hover:border-amber-500"
-            >
-              + Свой предмет
-            </button>
-          </div>
-        </div>
+      {items.length === 0 && (
+        <p className="text-sm text-slate-500">
+          Пусто. Добавь предмет из каталога или вручную.
+        </p>
+      )}
 
-        {items.length === 0 && (
-          <p className="text-sm text-slate-500">
-            Пока пусто. Выбери вещь из каталога или добавь свою.
-          </p>
-        )}
-
-        <div className="space-y-2">
-          {shown.map((item) => (
-            <div key={item.id} className="rounded-lg border border-slate-700 bg-slate-900/50 p-2 space-y-1.5">
-              <div className="flex items-center gap-2">
+      <div className="space-y-2">
+        {shown.map((item) => (
+          <div key={item.id} className={"rounded-lg border p-2 space-y-2 " + (item.equipped ? "border-emerald-700/60 bg-emerald-950/20" : "border-slate-700 bg-slate-900/50")}>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-300 shrink-0">
                 <input
-                  value={item.name}
-                  onChange={(e) => updateItem(item.id, { name: e.target.value })}
-                  placeholder="Название"
-                  className={inputClass + " flex-1 min-w-0"}
+                  type="checkbox"
+                  checked={item.equipped}
+                  onChange={(e) => updateItem(item.id, { equipped: e.target.checked })}
+                  className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-emerald-500"
                 />
+                <span className={item.equipped ? "text-emerald-300 font-semibold" : "text-slate-400"}>Экипировано</span>
+              </label>
+              <select
+                value={item.kind}
+                onChange={(e) => updateItem(item.id, { kind: e.target.value as InventoryItem["kind"] })}
+                className="w-28 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-xs outline-none focus:border-amber-400"
+                aria-label="Тип предмета"
+              >
+                <option value="other">Предмет</option>
+                <option value="weapon">Оружие</option>
+                <option value="armor">Доспех</option>
+              </select>
+              <input
+                value={item.name}
+                onChange={(e) => updateItem(item.id, { name: e.target.value })}
+                placeholder="Название"
+                className={inputClass + " flex-1 min-w-[140px]"}
+              />
+              <NumberField
+                min={0}
+                max={9999}
+                value={item.qty}
+                onValueChange={(qty) => updateItem(item.id, { qty })}
+                aria-label="Количество"
+                className="w-16 px-2 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-center text-sm outline-none focus:border-amber-400"
+              />
+              <button
+                type="button"
+                onClick={() => removeItem(item.id)}
+                aria-label="Удалить предмет"
+                className="shrink-0 w-9 h-9 rounded-lg bg-red-900/60 text-red-300 hover:bg-red-800 transition"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-slate-500 shrink-0">Вес (фнт.)</span>
                 <NumberField
                   min={0}
                   max={9999}
-                  value={item.qty}
-                  onValueChange={(qty) => updateItem(item.id, { qty })}
-                  aria-label="Количество"
-                  className="w-16 px-2 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-center text-sm outline-none focus:border-amber-400"
+                  step={0.1}
+                  allowDecimal
+                  value={item.weight}
+                  onValueChange={(weight) => updateItem(item.id, { weight })}
+                  aria-label="Вес одной единицы"
+                  className="w-20 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-center text-sm outline-none focus:border-amber-400"
                 />
-                <button
-                  type="button"
-                  onClick={() => removeItem(item.id)}
-                  aria-label="Удалить предмет"
-                  className="shrink-0 w-9 h-9 rounded-lg bg-red-900/60 text-red-300 hover:bg-red-800 transition"
-                >
-                  ×
-                </button>
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="flex items-center gap-1 text-[11px] text-slate-500">
-                  Вес ед.
-                  <NumberField
-                    min={0}
-                    max={9999}
-                    allowDecimal
-                    value={item.weight}
-                    onValueChange={(weight) => updateItem(item.id, { weight })}
-                    aria-label="Вес одной единицы в фунтах"
-                    className="w-16 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-center text-xs outline-none focus:border-amber-400"
-                  />
-                  фнт
-                </label>
-                <span className="ml-auto text-[11px] text-slate-500">
-                  итого: {formatWeight(itemWeight(item))}
-                </span>
               </div>
               <input
                 value={item.note}
                 onChange={(e) => updateItem(item.id, { note: e.target.value })}
-                placeholder="Заметка (необязательно)"
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-slate-300 focus:border-amber-400 outline-none text-xs"
+                placeholder="Описание / бонус (для экипированного учитывай вручную в статах или в заметке)"
+                className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-slate-300 text-xs outline-none focus:border-amber-400"
               />
             </div>
-          ))}
-        </div>
 
-        {items.length > 0 && (
-          <p className="mt-3 text-right text-sm text-slate-300">
-            Общий вес: <span className="font-bold text-amber-300">{formatWeight(total)}</span>
-          </p>
-        )}
+            {showWeaponFields && item.kind === "weapon" && (
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Бонус атаки</label>
+                  <input
+                    value={item.atkBonus}
+                    onChange={(e) => updateItem(item.id, { atkBonus: e.target.value })}
+                    placeholder="+5"
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Урон</label>
+                  <input
+                    value={item.damage}
+                    onChange={(e) => updateItem(item.id, { damage: e.target.value })}
+                    placeholder="1d8+3"
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-0.5">Тип урона</label>
+                  <input
+                    value={item.damageType}
+                    onChange={(e) => updateItem(item.id, { damageType: e.target.value })}
+                    placeholder="рубящий"
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400"
+                  />
+                </div>
+              </div>
+            )}
+            <div className="text-[10px] text-slate-500">
+              Вес позиции: {formatWeight(itemWeight(item))} фнт.
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )

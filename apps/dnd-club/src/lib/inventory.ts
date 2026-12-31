@@ -1,10 +1,20 @@
-export type InventoryItem = {
+﻿export type InventoryItem = {
   id: string
   name: string
   qty: number
   note: string
   /** Вес одной единицы предмета в фунтах. */
   weight: number
+  /** Предмет экипирован и даёт свой эффект. */
+  equipped: boolean
+  /** Тип: weapon/armor/other (для автозаполнения атаки). */
+  kind: "weapon" | "armor" | "other"
+  /** Бонус атаки оружия, например "+5" или "STR+PB". */
+  atkBonus: string
+  /** Урон, например "1d8+3". */
+  damage: string
+  /** Тип урона/примечание к атаке. */
+  damageType: string
 }
 
 /** В D&D 5e 50 монет весят 1 фунт. */
@@ -16,10 +26,17 @@ function clampWeight(raw: unknown): number {
   return Math.min(9999, Math.round(parsed * 100) / 100)
 }
 
+function asKind(raw: unknown): "weapon" | "armor" | "other" {
+  return raw === "weapon" || raw === "armor" || raw === "other" ? raw : "other"
+}
+
+function asText(raw: unknown, max: number): string {
+  return typeof raw === "string" ? raw.trim().slice(0, max) : ""
+}
+
 /**
- * Приводит произвольное значение из БД/JSON к безопасному списку предметов.
- * Пустые названия отбрасываются, количество ограничивается 0..9999,
- * вес — 0..9999 с точностью до сотых.
+ * Нормализует инвентарь из БД/JSON в безопасный массив предметов.
+ * Отбрасывает битые записи, обрезает строки и значения, проставляет id.
  */
 export function normalizeInventory(raw: unknown): InventoryItem[] {
   if (!Array.isArray(raw)) return []
@@ -32,41 +49,46 @@ export function normalizeInventory(raw: unknown): InventoryItem[] {
       const qty = Number.isFinite(qtyRaw)
         ? Math.min(9999, Math.max(0, Math.floor(qtyRaw)))
         : 0
-      const note = typeof item.note === "string" ? item.note.trim().slice(0, 300) : ""
+      const note = typeof item.note === "string" ? item.note.trim().slice(0, 500) : ""
       const id =
-        typeof item.id === "string" && item.id
-          ? item.id.slice(0, 64)
-          : `item-${index}`
-      const weight = clampWeight(item.weight)
+        typeof item.id === "string" && item.id.trim().length > 0
+          ? item.id.trim().slice(0, 64)
+          : `item-${index}-${Math.random().toString(36).slice(2, 8)}`
 
-      return { id, name, qty, note, weight }
+      return {
+        id,
+        name,
+        qty,
+        note,
+        weight: clampWeight(item.weight),
+        equipped: Boolean(item.equipped),
+        kind: asKind(item.kind),
+        atkBonus: asText(item.atkBonus, 40),
+        damage: asText(item.damage, 40),
+        damageType: asText(item.damageType, 60),
+      }
     })
-    .filter((item) => item.name.length > 0)
+    .filter((item) => item.name.length > 0 || item.note.length > 0 || item.qty > 0 || item.weight > 0 || item.equipped)
 }
 
-/** Вес золота в фунтах. */
-export function coinWeight(gold: number): number {
-  if (!Number.isFinite(gold) || gold <= 0) return 0
-  return gold / COINS_PER_POUND
+export function itemWeight(item: Pick<InventoryItem, "qty" | "weight">): number {
+  const qty = Number.isFinite(item.qty) ? Math.max(0, item.qty) : 0
+  const weight = Number.isFinite(item.weight) ? Math.max(0, item.weight) : 0
+  return Math.round(qty * weight * 100) / 100
 }
 
-/** Суммарный вес одного предмета (с учётом количества). */
-export function itemWeight(item: InventoryItem): number {
-  return Math.max(0, item.qty) * clampWeight(item.weight)
+export function inventoryWeight(items: InventoryItem[], gold: number): number {
+  const itemsTotal = items.reduce((sum, item) => sum + itemWeight(item), 0)
+  const safeGold = Number.isFinite(gold) ? Math.max(0, gold) : 0
+  return Math.round((itemsTotal + safeGold / COINS_PER_POUND) * 100) / 100
 }
 
-/** Общий вес инвентаря вместе с золотом, в фунтах. */
-export function inventoryWeight(items: InventoryItem[], gold = 0): number {
-  const total = items.reduce((sum, item) => sum + itemWeight(item), 0) + coinWeight(gold)
-  return Math.round(total * 100) / 100
+export function inventoryWeightWithoutGold(items: InventoryItem[]): number {
+  return Math.round(items.reduce((sum, item) => sum + itemWeight(item), 0) * 100) / 100
 }
 
-/** Форматирует вес для отображения: «12,5 фнт». */
-export function formatWeight(pounds: number): string {
-  if (!Number.isFinite(pounds) || pounds <= 0) return "0 фнт"
-  const rounded = Math.round(pounds * 100) / 100
-  const text = Number.isInteger(rounded)
-    ? String(rounded)
-    : rounded.toFixed(2).replace(/0+$/, "").replace(/\.$/, "").replace(".", ",")
-  return `${text} фнт`
+export function formatWeight(weight: number): string {
+  const safe = Number.isFinite(weight) ? Math.max(0, weight) : 0
+  const rounded = Math.round(safe * 100) / 100
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, "")
 }

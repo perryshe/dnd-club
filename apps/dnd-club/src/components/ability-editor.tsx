@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import CatalogPicker from "@/components/catalog-picker"
 import SortToggle, { sortByMode, useSortMode } from "@/components/sort-toggle"
+import UsageBoxes from "@/components/usage-boxes"
 import { ABILITY_EFFECT_STATS, type CatalogAbility } from "@/lib/catalog-types"
 import { abilityEffectLabel, abilityEffectPatch, type CharacterAbility } from "@/lib/character-abilities"
 
@@ -87,6 +88,9 @@ export default function AbilityEditor({ abilities, onChange, onApplyEffect, cata
         description: entry.description,
         effectStat: entry.effectStat,
         effectValue: entry.effectValue,
+        equipped: true,
+        maxUses: 0,
+        used: 0,
       },
     ])
     if (entry.effectStat && entry.effectValue) onApplyEffect?.(entry.effectStat, entry.effectValue)
@@ -95,7 +99,7 @@ export default function AbilityEditor({ abilities, onChange, onApplyEffect, cata
   function addCustom() {
     onChange([
       ...abilities,
-      { id: makeId(), name: "", description: "", effectStat: "", effectValue: 0 },
+      { id: makeId(), name: "", description: "", effectStat: "", effectValue: 0, equipped: true, maxUses: 0, used: 0 },
     ])
   }
 
@@ -107,7 +111,13 @@ export default function AbilityEditor({ abilities, onChange, onApplyEffect, cata
         effectValue: patch.effectValue ?? prev.effectValue,
       })
     }
-    onChange(abilities.map((a) => (a.id === id ? { ...a, ...patch, effectValue: patch.effectStat === "" ? 0 : (patch.effectValue ?? a.effectValue) } : a)))
+    onChange(abilities.map((a) => {
+      if (a.id !== id) return a
+      const next = { ...a, ...patch }
+      if (patch.effectStat === "") next.effectValue = 0
+      if ("maxUses" in patch) next.used = Math.min(next.used, next.maxUses)
+      return next
+    }))
   }
 
   function remove(id: string) {
@@ -145,8 +155,17 @@ export default function AbilityEditor({ abilities, onChange, onApplyEffect, cata
         {shown.map((a) => {
           const effect = abilityEffectLabel(a.effectStat, a.effectValue)
           return (
-            <div key={a.id} className="rounded-lg border border-slate-700 bg-slate-900/50 p-3 space-y-2">
+            <div key={a.id} className={"rounded-lg border p-3 space-y-2 " + (a.equipped ? "border-emerald-700/60 bg-emerald-950/20" : "border-slate-700 bg-slate-900/50")}>
               <div className="flex items-start gap-2">
+                <label className="inline-flex items-center gap-2 text-xs text-slate-300 shrink-0 pt-2">
+                  <input
+                    type="checkbox"
+                    checked={a.equipped}
+                    onChange={(e) => update(a.id, { equipped: e.target.checked })}
+                    className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-emerald-500"
+                  />
+                  <span className={a.equipped ? "text-emerald-300 font-semibold" : "text-slate-400"}>Экипировано</span>
+                </label>
                 <input
                   value={a.name}
                   onChange={(e) => update(a.id, { name: e.target.value })}
@@ -192,6 +211,28 @@ export default function AbilityEditor({ abilities, onChange, onApplyEffect, cata
                   onCommit={(next) => update(a.id, { effectValue: next })}
                 />
                 {effect && <span className="text-emerald-300">{effect} применится к листу</span>}
+              </div>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <div className="flex items-center gap-2">
+                  <label className="text-[11px] text-slate-500">Лимит использований (0 = без лимита)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={20}
+                    value={a.maxUses}
+                    onChange={(e) => {
+                      const max = Math.max(0, Math.min(20, Math.floor(Number(e.target.value) || 0)))
+                      update(a.id, { maxUses: max })
+                    }}
+                    className="w-16 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs text-center outline-none focus:border-amber-400"
+                  />
+                </div>
+                <UsageBoxes
+                  max={a.maxUses}
+                  used={a.used}
+                  color="emerald"
+                  onChange={(used) => update(a.id, { used })}
+                />
               </div>
             </div>
           )

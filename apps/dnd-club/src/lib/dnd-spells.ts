@@ -16,6 +16,12 @@ export type SpellEntry = {
   school: string
   description: string
   url: string
+  /** Экипировано/подготовлено — можно использовать. */
+  equipped: boolean
+  /** Максимум использований (0 = без лимита). */
+  maxUses: number
+  /** Уже использовано. */
+  used: number
 }
 
 export const SPELL_SCHOOLS = [
@@ -331,7 +337,26 @@ export function normalizeSpellEntries(raw: unknown): SpellEntry[] {
           ? item.id.slice(0, 64)
           : `spell-${index}`
 
-      return { id, name, level, school, description, url }
+      const maxUsesRaw = Number(item.maxUses)
+      const usedRaw = Number(item.used)
+      const maxUses = Number.isFinite(maxUsesRaw)
+        ? Math.min(20, Math.max(0, Math.floor(maxUsesRaw)))
+        : 0
+      const used = Number.isFinite(usedRaw)
+        ? Math.min(maxUses, Math.max(0, Math.floor(usedRaw)))
+        : 0
+
+      return {
+        id,
+        name,
+        level,
+        school,
+        description,
+        url,
+        equipped: item.equipped === undefined ? true : Boolean(item.equipped),
+        maxUses,
+        used,
+      }
     })
     .filter((entry) => entry.name.length > 0)
 }
@@ -345,12 +370,15 @@ export function spellEntryFromStandard(spell: StandardSpell): SpellEntry {
     school: spell.school,
     description: spell.description,
     url: "",
+    equipped: true,
+    maxUses: 0,
+    used: 0,
   }
 }
 
 /** Пустая запись для кастомного заклинания. */
 export function emptySpellEntry(): SpellEntry {
-  return { id: makeSpellId(), name: "", level: 0, school: "", description: "", url: "" }
+  return { id: makeSpellId(), name: "", level: 0, school: "", description: "", url: "", equipped: true, maxUses: 0, used: 0 }
 }
 
 /**
@@ -373,6 +401,9 @@ export function legacySpellsToEntries(spells: unknown): SpellEntry[] {
         school: "",
         description: "",
         url: "",
+        equipped: true,
+        maxUses: 0,
+        used: 0,
       })
     }
   }
