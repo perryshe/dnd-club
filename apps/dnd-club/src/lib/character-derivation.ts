@@ -125,13 +125,13 @@ export function getEquippedBonuses(
     }
   }
 
-  // Эффекты умений по статусам уже применены к базовым статам при редактировании,
-  // поэтому здесь добавляем только немедленные бонусы к КД/скорости/инициативе/HP.
+  // Эффекты умений по статусам, скорости, инициативе и HP уже применены к базовым
+  // полям листа при редактировании. В авто-режиме КД из умений не применяется к ac,
+  // поэтому здесь учитываем только эффект «ac» (и показываем все эффекты в бейджах).
   for (const ability of abilities) {
     if (!ability.equipped || !ability.effectStat || !ability.effectValue) continue
     if (ability.effectStat === "ac" || ability.effectStat === "speed" || ability.effectStat === "initiative" || ability.effectStat === "maxHp") {
-      const field = ability.effectStat === "ac" ? "acFlat" : ability.effectStat
-      out[field] += ability.effectValue
+      if (ability.effectStat === "ac") out.acFlat += ability.effectValue
       out.badges.push(`${ability.name}: ${formatMod(ability.effectValue)} к ${BONUS_TARGETS[ability.effectStat]?.label ?? ability.effectStat}`)
     }
   }
