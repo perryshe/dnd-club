@@ -6,6 +6,7 @@ export const CAMPAIGN_SECTIONS = [
   { id: "characters", label: "Герои" },
   { id: "rules", label: "Правила" },
   { id: "maps", label: "Карты" },
+  { id: "map", label: "Карта кампании" },
   { id: "gallery", label: "Галерея" },
   { id: "statuses", label: "Летопись" },
 ] as const

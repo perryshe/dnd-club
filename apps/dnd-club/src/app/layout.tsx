@@ -75,6 +75,7 @@ export default async function RootLayout({
 
   const navActions = session?.user ? (
     <>
+      <Link href="/map" className="text-sm font-semibold text-amber-300 hover:text-amber-100 transition">Карта</Link>
       <OnlineIndicator users={onlineUsers} />
       {isTestUser(session.user) && (
         <Link href="/table/play" className="text-sm font-semibold text-amber-300 hover:text-amber-100 transition">
@@ -95,6 +96,7 @@ export default async function RootLayout({
     </>
   ) : (
     <>
+      <Link href="/map" className="text-sm font-semibold text-amber-300 hover:text-amber-100 transition">Карта</Link>
       <Link href="/guide" className="text-sm text-slate-400 hover:text-white transition">Гайд</Link>
       <Link href="/login" className="text-sm text-slate-400 hover:text-white transition">Войти</Link>
       <Link href="/register" className="bg-amber-600 hover:bg-amber-700 px-3 py-1.5 rounded-lg text-white text-sm transition">Регистрация</Link>

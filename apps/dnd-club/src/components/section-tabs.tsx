@@ -4,6 +4,7 @@ const LABELS: Record<CampaignSectionId, string> = {
   characters: "Персонажи",
   rules: "Правила",
   maps: "Карты",
+  map: "Карта",
   gallery: "Галерея",
   statuses: "Летопись",
 }

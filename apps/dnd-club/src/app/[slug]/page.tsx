@@ -284,6 +284,30 @@ export default async function OneShotPage({ params }: { params: { slug: string }
           <SectionTabs hidden={hidden} accent="amber" variant="mobile" />
 
           <main className="container mx-auto space-y-20 px-4 pb-16 md:pt-2">
+            {visible("map") && (
+            <section id="map">
+              <Link
+                href={`/${campaign.slug}/map`}
+                className="group relative block overflow-hidden rounded-2xl border-2 border-amber-800/50 bg-gradient-to-br from-[#3b2c1d] via-slate-900 to-slate-950 p-6 transition hover:border-amber-400/80 hover:shadow-xl hover:shadow-amber-900/20"
+              >
+                <div className="pointer-events-none absolute -right-4 -top-6 select-none text-8xl opacity-10">🗺</div>
+                <div className="relative flex items-start gap-4">
+                  <div className="rounded-xl border border-amber-700/40 bg-amber-900/40 p-3 text-2xl text-amber-300">
+                    🗺
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-mono uppercase tracking-widest text-amber-500/80">Пергамент приключений</p>
+                    <h2 className="text-xl font-black text-amber-100">Интерактивная карта кампании</h2>
+                    <p className="mt-1 text-sm text-slate-400">
+                      Фишки-заметки, маршрут партии, поиск и ссылки на проведённые мероприятия. Зум и панорамирование работают и на телефоне.
+                    </p>
+                  </div>
+                  <span className="ml-auto self-center text-amber-400 transition group-hover:translate-x-1">→</span>
+                </div>
+              </Link>
+            </section>
+            )}
+
             {visible("characters") && (
             <section id="characters">
               <div className="mb-6 flex items-center justify-between">

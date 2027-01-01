@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { SPELL_LEVELS, spellLevelLabel } from "@/lib/dnd-spells"
+import { SPELL_LEVELS, SPELL_SCHOOLS, spellLevelLabel } from "@/lib/dnd-spells"
 import { formatWeight } from "@/lib/inventory"
 import { DEFAULT_ITEM_CATEGORY, abilityEffectLabel, type CatalogAbility, type CatalogItem, type CatalogSpell } from "@/lib/catalog-types"
 
@@ -48,6 +48,7 @@ export default function CatalogPicker(props: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [level, setLevel] = useState<number | "all">("all")
+  const [school, setSchool] = useState<string>("all")
   const [category, setCategory] = useState<string>("all")
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -71,6 +72,7 @@ export default function CatalogPicker(props: Props) {
   function openPicker() {
     setQuery("")
     setLevel("all")
+    setSchool("all")
     setCategory("all")
     setSelectedId(null)
     setOpen(true)
@@ -92,10 +94,17 @@ export default function CatalogPicker(props: Props) {
         ).sort((a, b) => a.localeCompare(b, "ru"))
       : []
 
+  // Школы магии, реально присутствующие в каталоге: кнопки не пустые.
+  const spellSchools =
+    props.kind === "spell"
+      ? SPELL_SCHOOLS.filter((name) => props.spells.some((spell) => spell.school === name))
+      : []
+
   const cards =
     props.kind === "spell"
       ? props.spells
           .filter((spell) => (level === "all" ? true : spell.level === level))
+          .filter((spell) => (school === "all" ? true : spell.school === school))
           .filter(matches)
           .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, "ru"))
           .map((spell) => ({
@@ -156,8 +165,20 @@ export default function CatalogPicker(props: Props) {
     if (props.kind !== "spell" || value === "all") return
     const first = props.spells
       .filter((spell) => spell.level === value)
+      .filter((spell) => (school === "all" ? true : spell.school === school))
       .filter(matches)
       .sort((a, b) => a.name.localeCompare(b.name, "ru"))[0]
+    setSelectedId(first?.id ?? null)
+  }
+
+  function pickSchool(value: string) {
+    setSchool(value)
+    if (props.kind !== "spell" || value === "all") return
+    const first = props.spells
+      .filter((spell) => (level === "all" ? true : spell.level === level))
+      .filter((spell) => spell.school === value)
+      .filter(matches)
+      .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, "ru"))[0]
     setSelectedId(first?.id ?? null)
   }
 
@@ -249,6 +270,29 @@ export default function CatalogPicker(props: Props) {
                           className={chipClass(level === value)}
                         >
                           {value === 0 ? "Заговор" : `${value} ур.`}
+                        </button>
+                      ))}
+                    </div>
+
+                    <p className="mb-1.5 mt-3 text-[10px] font-mono uppercase tracking-[0.2em] text-amber-500/60">
+                      Школа магии
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => pickSchool("all")}
+                        className={chipClass(school === "all")}
+                      >
+                        Все школы
+                      </button>
+                      {spellSchools.map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => pickSchool(value)}
+                          className={chipClass(school === value)}
+                        >
+                          {value}
                         </button>
                       ))}
                     </div>
