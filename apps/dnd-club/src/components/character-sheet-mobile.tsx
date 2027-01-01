@@ -34,7 +34,13 @@ import {
   weaponAttackForItem,
   type InventoryItem,
 } from "@/lib/inventory";
-import { deriveCharacterSnapshot } from "@/lib/character-derivation";
+import { deriveCharacterSnapshot, normalizeRaceBonuses } from "@/lib/character-derivation";
+import { findCatalogEntry } from "@/lib/character-generator";
+import { classSelectionPatch, raceSelectionPatch, type CatalogBonusPatch } from "@/lib/catalog-bonuses";
+import { STANDARD_RACES, STANDARD_CLASSES } from "@/lib/dnd-races-classes";
+import { raceBonusLabel, classBonusLabel, type CatalogRace, type CatalogClass } from "@/lib/catalog-types";
+import CatalogSelect from "@/components/catalog-select";
+import BonusApplyConfirm from "@/components/bonus-apply-confirm";
 import {
   proficiencyBonusForLevel,
   hitDieForClass,
@@ -90,6 +96,8 @@ type Props = {
   catalogItems?: CatalogItem[];
   catalogSpells?: CatalogSpell[];
   catalogAbilities?: CatalogAbility[];
+  catalogRaces?: CatalogRace[];
+  catalogClasses?: CatalogClass[];
   /** "desktop" — встраиваемый редактор с вкладками без мобильного низа. */
   variant?: "mobile" | "desktop";
 };
@@ -152,6 +160,22 @@ export default function MobileCharacterSheet(props: Props) {
   const catalogItems = props.catalogItems ?? [];
   const catalogSpells = props.catalogSpells ?? [];
   const catalogAbilities = props.catalogAbilities ?? [];
+  const races = props.catalogRaces?.length
+    ? props.catalogRaces
+    : STANDARD_RACES.map((r, i) => ({ id: `static-race-${i}`, ...r }));
+  const classes = props.catalogClasses?.length
+    ? props.catalogClasses
+    : STANDARD_CLASSES.map((c, i) => ({ id: `static-class-${i}`, ...c }));
+  const raceOptions = races.map((r) => ({
+    name: r.name,
+    summary: raceBonusLabel(r.abilityBonuses) || `${r.speed} фт`,
+    description: `${r.size} · скорость ${r.speed} фт${r.description ? ` · ${r.description}` : ""}`,
+  }));
+  const classOptions = classes.map((c) => ({
+    name: c.name,
+    summary: classBonusLabel(c),
+    description: c.description,
+  }));
   const canEdit = isOwner || isAdmin;
   const sortMode = useSortMode();
   const router = useRouter();
@@ -192,6 +216,19 @@ export default function MobileCharacterSheet(props: Props) {
   const [name, setName] = useState(character.name || "");
   const [race, setRace] = useState(character.race || "");
   const [charClass, setCharClass] = useState(character.class || "");
+  const [raceBonuses, setRaceBonuses] = useState<Record<string, number>>(() =>
+    normalizeRaceBonuses(sheet.raceBonuses)
+  );
+  const [manualFields, setManualFields] = useState<Set<string>>(
+    () => new Set(canEdit ? ["stats", "speed", "hitDice", "savingThrows", "skills", "inventory", "gold", "hp", "spell"] : [])
+  );
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    kind: "race" | "class"
+    name: string
+    patch: CatalogBonusPatch
+    changes: string[]
+  } | null>(null);
+  const [selectReset, setSelectReset] = useState(0);
   const [level, setLevel] = useState(character.level || 1);
   const [background, setBackground] = useState(character.background || "");
   const [alignment, setAlignment] = useState(character.alignment || "");
@@ -256,17 +293,20 @@ export default function MobileCharacterSheet(props: Props) {
           spellAttackBonus,
           spellEntries,
           characterAbilities,
+          raceBonuses,
           concentration,
         },
       }),
     [
       charClass, level, hp, maxHp, ac, speed, pb, gold, stats, inventory, sheet,
+      raceBonuses,
       acAuto, spellAuto, spellcastingAbility, spellSaveDc, spellAttackBonus,
       spellEntries, characterAbilities, concentration,
     ]
   );
   const {
     effectiveStats,
+    raceBonuses: derivedRaceBonuses,
     equippedBonuses,
     spellcastingAbility: displaySpellcastingAbility,
     spellSaveDc: displaySpellSaveDc,
@@ -362,6 +402,7 @@ export default function MobileCharacterSheet(props: Props) {
     fd.set("spells", JSON.stringify(legacySpells));
     fd.set("spellEntries", JSON.stringify(spellEntries));
     fd.set("characterAbilities", JSON.stringify(characterAbilities));
+    fd.set("raceBonuses", JSON.stringify(raceBonuses));
     fd.set("hp", String(hp));
     fd.set("maxHp", String(maxHp));
     fd.set("tempHp", String(tempHp));
@@ -433,30 +474,142 @@ export default function MobileCharacterSheet(props: Props) {
     setHitDiceTotal(next);
   }
 
-  function handleClassChange(next: string) {
-    setCharClass(next);
-    setHitDice(hitDieForClass(next));
+  function markManual(field: string) {
+    setManualFields((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
+  }
+
+  function applyBonusPatch(patch: CatalogBonusPatch) {
+    if (patch.raceBonuses) setRaceBonuses(normalizeRaceBonuses(patch.raceBonuses));
+    if (patch.speed !== undefined) setSpeed(patch.speed);
+    if (patch.hitDice !== undefined) setHitDice(patch.hitDice);
+    if (patch.hitDiceTotal !== undefined) setHitDiceTotal(patch.hitDiceTotal);
+    if (patch.savingThrows) setSavingThrows(patch.savingThrows);
+    if (patch.skills) setSkills(patch.skills);
+    if (patch.inventory) setInventory(patch.inventory);
+    if (patch.gold !== undefined) setGold(patch.gold);
+    if (patch.spellcastingAbility !== undefined) setSpellcastingAbility(patch.spellcastingAbility);
+    if (patch.maxHp !== undefined) setMaxHp(patch.maxHp);
+    if (patch.hp !== undefined) setHp(patch.hp);
+    if (patch.ac !== undefined) setAc(patch.ac);
+    if (patch.initiative !== undefined) setInitiative(patch.initiative);
+    if (patch.proficiencyBonus !== undefined) setPb(patch.proficiencyBonus);
+  }
+
+  function stateForBonuses() {
+    return {
+      baseStats: stats,
+      raceBonuses,
+      speed,
+      level,
+      hitDice,
+      hitDiceTotal,
+      savingThrows,
+      skills,
+      inventory,
+      gold,
+      spellcastingAbility,
+      maxHp,
+      hp,
+      ac,
+      initiative,
+    };
+  }
+
+  function handleRaceSelect(next: string) {
+    const found = findCatalogEntry(races, next);
+    if (!found) {
+      setRace(next);
+      setError("Раса не найдена в каталоге — расовые бонусы не применены.");
+      return;
+    }
+    const { patch, changes } = raceSelectionPatch(found, stateForBonuses());
+    const hasRaceLayer = Object.values(raceBonuses).some((v) => v !== 0);
+    if (hasRaceLayer || manualFields.has("speed")) {
+      setPendingConfirm({ kind: "race", name: found.name, patch, changes });
+    } else {
+      setRace(found.name);
+      applyBonusPatch(patch);
+    }
+  }
+
+  function handleClassSelect(next: string) {
+    const found = findCatalogEntry(classes, next);
+    if (!found) {
+      setCharClass(next);
+      setHitDice(hitDieForClass(next));
+      setError("Класс не найден в каталоге — классовые бонусы не применены.");
+      return;
+    }
+    const { patch, changes } = classSelectionPatch(found, stateForBonuses());
+    setPendingConfirm({ kind: "class", name: found.name, patch, changes });
   }
 
   function renderStatsTab() {
     return (
       <div className={isDesktop ? "grid gap-4 xl:grid-cols-2 items-start" : "space-y-4"}>
+        {canEdit && pendingConfirm && (
+          <BonusApplyConfirm
+            title={`Применить бонусы «${pendingConfirm.name}»?`}
+            changes={pendingConfirm.changes}
+            onApply={() => {
+              if (pendingConfirm.kind === "race") setRace(pendingConfirm.name);
+              else setCharClass(pendingConfirm.name);
+              applyBonusPatch(pendingConfirm.patch);
+              setPendingConfirm(null);
+            }}
+            onNameOnly={() => {
+              if (pendingConfirm.kind === "race") setRace(pendingConfirm.name);
+              else {
+                setCharClass(pendingConfirm.name);
+                setHitDice(hitDieForClass(pendingConfirm.name));
+              }
+              setPendingConfirm(null);
+            }}
+            onCancel={() => {
+              setPendingConfirm(null);
+              setSelectReset((v) => v + 1);
+            }}
+          />
+        )}
         <Section title="Основная информация" defaultOpen={false}>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
-              <label className={labelClass}>Раса</label>
               {canEdit ? (
-                <input value={race} onChange={(e) => setRace(e.target.value)} className={inputClass} />
+                <CatalogSelect
+                  key={`race-${selectReset}`}
+                  label="Раса"
+                  options={raceOptions}
+                  value={race}
+                  onSelect={handleRaceSelect}
+                  inputClass={inputClass}
+                  labelClass={labelClass}
+                />
               ) : (
-                <div className="font-bold">{race}</div>
+                <>
+                  <label className={labelClass}>Раса</label>
+                  <div className="font-bold">{race}</div>
+                  {raceBonusLabel(derivedRaceBonuses) && (
+                    <div className="text-[11px] text-emerald-300">{raceBonusLabel(derivedRaceBonuses)}</div>
+                  )}
+                </>
               )}
             </div>
             <div>
-              <label className={labelClass}>Класс</label>
               {canEdit ? (
-                <input value={charClass} onChange={(e) => handleClassChange(e.target.value)} className={inputClass} />
+                <CatalogSelect
+                  key={`class-${selectReset}`}
+                  label="Класс"
+                  options={classOptions}
+                  value={charClass}
+                  onSelect={handleClassSelect}
+                  inputClass={inputClass}
+                  labelClass={labelClass}
+                />
               ) : (
-                <div className="font-bold">{charClass}</div>
+                <>
+                  <label className={labelClass}>Класс</label>
+                  <div className="font-bold">{charClass}</div>
+                </>
               )}
             </div>
             <div>
@@ -540,6 +693,20 @@ export default function MobileCharacterSheet(props: Props) {
               );
             })}
           </div>
+          {(raceBonusLabel(derivedRaceBonuses) || equippedBonuses.badges.length > 0) && (
+            <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+              {raceBonusLabel(derivedRaceBonuses) && (
+                <span className="rounded bg-cyan-950/50 px-2 py-0.5 text-cyan-300">
+                  Раса: {raceBonusLabel(derivedRaceBonuses)}
+                </span>
+              )}
+              {equippedBonuses.badges.slice(0, 6).map((badge, i) => (
+                <span key={i} className="rounded bg-emerald-950/50 px-2 py-0.5 text-emerald-300">
+                  {badge}
+                </span>
+              ))}
+            </div>
+          )}
         </Section>
 
         <Section title="Спасброски">

@@ -522,6 +522,48 @@ model CatalogAbility {
   @@map("catalog_abilities")
 }
 
+// Каталог рас D&D 5e (редактируется суперадмином).
+model CatalogRace {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  /** Бонусы к характеристикам: {"str": 1, "dex": 2}. */
+  abilityBonuses Json     @default("{}") @map("ability_bonuses")
+  /** Базовая скорость в футах. */
+  speed          Int      @default(30)
+  size           String   @default("Средний")
+  description    String   @default("")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("catalog_races")
+}
+
+// Каталог классов D&D 5e (редактируется суперадмином).
+model CatalogClass {
+  id                  String   @id @default(cuid())
+  name                String   @unique
+  /** Кость хитов: d6, d8, d10, d12. */
+  hitDie              String   @default("d8") @map("hit_die")
+  /** Владение спасбросками: ["str", "con"]. */
+  savingThrows        Json     @default("[]") @map("saving_throws")
+  /** Навыки на выбор: ["acrobatics", ...]. */
+  skillOptions        Json     @default("[]") @map("skill_options")
+  skillCount          Int      @default(2) @map("skill_count")
+  /** Магическая характеристика: "", "int", "wis", "cha". */
+  spellcastingAbility String   @default("") @map("spellcasting_ability")
+  /** none | full | half | warlock. */
+  casterKind          String   @default("none") @map("caster_kind")
+  /** Стартовый набор: [{"name": "…", "qty": 1}]. */
+  startingEquipment   Json     @default("[]") @map("starting_equipment")
+  /** Стартовое золото: {"dice": 5, "sides": 4, "multiplier": 10}. */
+  startingGold        Json     @default("{}") @map("starting_gold")
+  description         String   @default("")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("catalog_classes")
+}
+
 // Лог действий зарегистрированных пользователей (виден суперадмину).
 model ActionLog {
   id        String   @id @default(cuid())

@@ -34,6 +34,35 @@ export type CatalogAbility = {
   updatedAt?: string
 }
 
+/** Раса из каталога D&D 5e: бонусы к характеристикам хранятся отдельным слоем. */
+export type CatalogRace = {
+  id: string
+  name: string
+  /** Ключи str/dex/con/int/wis/cha → бонус к базовой характеристике. */
+  abilityBonuses: Record<string, number>
+  speed: number
+  size: string
+  description: string
+  updatedAt?: string
+}
+
+/** Класс из каталога D&D 5e: источник кости хитов, спасбросков, навыков и стартового набора. */
+export type CatalogClass = {
+  id: string
+  name: string
+  hitDie: string
+  savingThrows: string[]
+  skillOptions: string[]
+  skillCount: number
+  /** "", "str", "dex", "con", "int", "wis", "cha". */
+  spellcastingAbility: string
+  casterKind: "none" | "full" | "half" | "warlock"
+  startingEquipment: { name: string; qty: number }[]
+  startingGold: { dice: number; sides: number; multiplier: number }
+  description: string
+  updatedAt?: string
+}
+
 export const ABILITY_EFFECT_STATS = [
   { value: "", label: "Не меняет" },
   { value: "ac", label: "КД" },
@@ -59,3 +88,25 @@ export function abilityEffectLabel(stat: string, value: number): string {
 }
 
 export const DEFAULT_ITEM_CATEGORY = "Прочее"
+
+export const ABILITY_SHORT_LABELS: Record<string, string> = {
+  str: "СИЛ", dex: "ЛВК", con: "ВЫН", int: "ИНТ", wis: "МДР", cha: "ХАР",
+}
+
+export function raceBonusLabel(bonuses: Record<string, number>): string {
+  const parts = Object.entries(bonuses)
+    .filter(([, value]) => Number(value) !== 0)
+    .map(([key, value]) => `${value > 0 ? "+" : ""}${value} ${ABILITY_SHORT_LABELS[key] ?? key.toUpperCase()}`)
+  return parts.join(", ")
+}
+
+export function classBonusLabel(cls: CatalogClass): string {
+  const parts = [`кость ${cls.hitDie}`]
+  if (cls.savingThrows.length) {
+    parts.push(`спасброски ${cls.savingThrows.map((k) => ABILITY_SHORT_LABELS[k] ?? k.toUpperCase()).join("/")}`)
+  }
+  if (cls.spellcastingAbility) {
+    parts.push(`магия ${ABILITY_SHORT_LABELS[cls.spellcastingAbility] ?? cls.spellcastingAbility.toUpperCase()}`)
+  }
+  return parts.join(" · ")
+}

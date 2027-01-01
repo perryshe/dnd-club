@@ -1,7 +1,15 @@
 import { prisma } from "@/lib/prisma"
 import { STANDARD_ITEMS } from "@/lib/dnd-items"
 import { STANDARD_SPELLS } from "@/lib/dnd-spells"
-import { DEFAULT_ITEM_CATEGORY, type CatalogItem, type CatalogSpell, type CatalogAbility } from "@/lib/catalog-types"
+import { STANDARD_RACES, STANDARD_CLASSES } from "@/lib/dnd-races-classes"
+import {
+  DEFAULT_ITEM_CATEGORY,
+  type CatalogItem,
+  type CatalogSpell,
+  type CatalogAbility,
+  type CatalogRace,
+  type CatalogClass,
+} from "@/lib/catalog-types"
 
 /**
  * Каталоги вещей и заклинаний живут в базе, чтобы суперадмин мог их править.
@@ -254,5 +262,118 @@ export async function getCatalogAbilities(): Promise<CatalogAbility[]> {
   } catch (error) {
     console.error("Не удалось загрузить каталог умений, использую базовый", error)
     return staticAbilities()
+  }
+}
+
+function staticRaces(): CatalogRace[] {
+  return STANDARD_RACES.map((race, index) => ({ id: `default-race-${index}`, ...race, updatedAt: "" }))
+}
+
+function staticClasses(): CatalogClass[] {
+  return STANDARD_CLASSES.map((cls, index) => ({
+    id: `default-class-${index}`,
+    ...cls,
+    casterKind: cls.casterKind as CatalogClass["casterKind"],
+    updatedAt: "",
+  }))
+}
+
+/** Дозаполняет стандартные расы/классы, не перезаписывая правки суперадмина. */
+async function ensureStandardRacesAndClasses() {
+  const [raceNames, classNames] = await Promise.all([
+    prisma.catalogRace.findMany({ select: { name: true } }),
+    prisma.catalogClass.findMany({ select: { name: true } }),
+  ])
+  const knownRaces = new Set(raceNames.map((row) => row.name))
+  const missingRaces = STANDARD_RACES.filter((race) => !knownRaces.has(race.name))
+  if (missingRaces.length > 0) {
+    await prisma.catalogRace.createMany({ data: missingRaces, skipDuplicates: true })
+  }
+  const knownClasses = new Set(classNames.map((row) => row.name))
+  const missingClasses = STANDARD_CLASSES.filter((cls) => !knownClasses.has(cls.name))
+  if (missingClasses.length > 0) {
+    await prisma.catalogClass.createMany({ data: missingClasses, skipDuplicates: true })
+  }
+}
+
+function normalizeJsonRecord(value: unknown): Record<string, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {}
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .map(([key, raw]) => [key, Number(raw)])
+      .filter(([, num]) => Number.isFinite(num) && num !== 0),
+  )
+}
+
+function normalizeStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []
+}
+
+function normalizeKit(value: unknown): { name: string; qty: number }[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .map((entry: unknown) => {
+      const row = (entry ?? {}) as Record<string, unknown>
+      return {
+        name: typeof row.name === "string" ? row.name : "",
+        qty: Math.max(1, Math.min(999, Math.floor(Number(row.qty) || 1))),
+      }
+    })
+    .filter((entry) => entry.name)
+}
+
+function normalizeStartingGold(value: unknown): CatalogClass["startingGold"] {
+  const row = (value ?? {}) as Record<string, unknown>
+  return {
+    dice: Math.max(0, Math.min(20, Math.floor(Number(row.dice) || 0))),
+    sides: Math.max(2, Math.min(100, Math.floor(Number(row.sides) || 4))),
+    multiplier: Math.max(0, Math.min(1000, Math.floor(Number(row.multiplier) || 0))),
+  }
+}
+
+/** Каталог рас. При недоступности БД отдаёт стандартный список. */
+export async function getCatalogRaces(): Promise<CatalogRace[]> {
+  try {
+    await ensureStandardRacesAndClasses()
+    const rows = await prisma.catalogRace.findMany({ orderBy: { name: "asc" } })
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      abilityBonuses: normalizeJsonRecord(row.abilityBonuses),
+      speed: Number(row.speed) || 30,
+      size: row.size,
+      description: row.description,
+      updatedAt: row.updatedAt.toISOString(),
+    }))
+  } catch (error) {
+    console.error("Не удалось загрузить каталог рас, использую стандартный", error)
+    return staticRaces()
+  }
+}
+
+/** Каталог классов. При недоступности БД отдаёт стандартный список. */
+export async function getCatalogClasses(): Promise<CatalogClass[]> {
+  try {
+    await ensureStandardRacesAndClasses()
+    const rows = await prisma.catalogClass.findMany({ orderBy: { name: "asc" } })
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      hitDie: row.hitDie || "d8",
+      savingThrows: normalizeStringArray(row.savingThrows),
+      skillOptions: normalizeStringArray(row.skillOptions),
+      skillCount: Number(row.skillCount) || 0,
+      spellcastingAbility: row.spellcastingAbility,
+      casterKind: (["none", "full", "half", "warlock"].includes(row.casterKind)
+        ? row.casterKind
+        : "none") as CatalogClass["casterKind"],
+      startingEquipment: normalizeKit(row.startingEquipment),
+      startingGold: normalizeStartingGold(row.startingGold),
+      description: row.description,
+      updatedAt: row.updatedAt.toISOString(),
+    }))
+  } catch (error) {
+    console.error("Не удалось загрузить каталог классов, использую стандартный", error)
+    return staticClasses()
   }
 }

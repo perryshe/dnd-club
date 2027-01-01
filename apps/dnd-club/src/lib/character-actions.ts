@@ -9,6 +9,7 @@ import { abilityModifier } from "@/lib/character-utils"
 import { normalizeInventory } from "@/lib/inventory"
 import { normalizeSpellEntries } from "@/lib/dnd-spells"
 import { normalizeAbilities } from "@/lib/character-abilities"
+import { normalizeRaceBonuses } from "@/lib/character-derivation"
 
 function parseInventoryField(formData: FormData) {
   const raw = formData.get("inventory")
@@ -40,6 +41,16 @@ function parseCharacterAbilitiesField(formData: FormData) {
     return normalizeAbilities(JSON.parse(raw))
   } catch {
     return []
+  }
+}
+
+function parseRaceBonusesField(formData: FormData) {
+  const raw = formData.get("raceBonuses")
+  if (typeof raw !== "string" || !raw.trim()) return null
+  try {
+    return normalizeRaceBonuses(JSON.parse(raw))
+  } catch {
+    return normalizeRaceBonuses({})
   }
 }
 
@@ -118,6 +129,7 @@ export async function createCharacter(slug: string, formData: FormData) {
     deathSaveSuccesses: getNum("deathSaveSuccesses", 0, 0, 2),
     deathSaveFailures: getNum("deathSaveFailures", 0, 0, 2),
     passivePerception: getNum("passivePerception", 10 + abilityModifier(wis)),
+    raceBonuses: (parseRaceBonusesField(formData) ?? normalizeRaceBonuses({})) as unknown as Prisma.InputJsonValue,
   }
 
   const avatarUrl = await handleAvatar(formData)
@@ -221,6 +233,8 @@ export async function updateCharacter(characterId: string, formData: FormData) {
     deathSaveSuccesses: getNum("deathSaveSuccesses", 0, 0, 2),
     deathSaveFailures: getNum("deathSaveFailures", 0, 0, 2),
     passivePerception: getNum("passivePerception", 10 + abilityModifier(wis)),
+    raceBonuses: (parseRaceBonusesField(formData) ??
+      normalizeRaceBonuses(((character.sheet as Record<string, unknown> | null) ?? {}).raceBonuses)) as unknown as Prisma.InputJsonValue,
   }
 
   const avatarUrl = await handleAvatar(formData)

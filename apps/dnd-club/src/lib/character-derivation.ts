@@ -284,8 +284,24 @@ export function validateCharacterSheet(snapshot: {
   return warnings
 }
 
+const RACE_BONUS_KEYS: AbilityKey[] = ["str", "dex", "con", "int", "wis", "cha"]
+
+/** Нормализует слой расовых бонусов из sheet.raceBonuses. */
+export function normalizeRaceBonuses(value: unknown): Record<AbilityKey, number> {
+  const out: Record<AbilityKey, number> = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out
+  const raw = value as Record<string, unknown>
+  for (const key of RACE_BONUS_KEYS) {
+    const num = Math.round(Number(raw[key]))
+    if (Number.isFinite(num)) out[key] = Math.min(20, Math.max(-20, num))
+  }
+  return out
+}
+
 export type CharacterDerivedSnapshot = {
   effectiveStats: Record<string, number>
+  /** Расовые бонусы к базовым характеристикам (отдельный слой). */
+  raceBonuses: Record<AbilityKey, number>
   equippedBonuses: EquippedBonuses
   ac: number
   acBreakdown: string
@@ -324,8 +340,10 @@ export function deriveCharacterSnapshot(character: {
   const inventory = normalizeInventory(character.inventory)
   const abilities = normalizeAbilities(sheet.characterAbilities)
   const spellEntries = normalizeSpellEntries(sheet.spellEntries)
+  const raceBonuses = normalizeRaceBonuses(sheet.raceBonuses)
   const equippedBonuses = getEquippedBonuses(inventory, abilities)
-  const effectiveStats = applyStatBonuses(rawStats, equippedBonuses.statBonus)
+  // Базовые статы + расовый слой + экипировка (слои не перетирают друг друга).
+  const effectiveStats = applyStatBonuses(applyStatBonuses(rawStats, raceBonuses), equippedBonuses.statBonus)
   const pb = Math.max(1, Math.min(6, Number(character.proficiencyBonus) || 2))
   const charClass = character.class || ""
   const baseAc = Number(character.ac) || 10
@@ -385,6 +403,7 @@ export function deriveCharacterSnapshot(character: {
 
   return {
     effectiveStats,
+    raceBonuses,
     equippedBonuses,
     ac: derivedAc.ac,
     acBreakdown: derivedAc.breakdown,

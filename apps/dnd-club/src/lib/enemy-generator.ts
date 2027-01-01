@@ -272,6 +272,7 @@ export function generateEnemyCharacter(options?: {
     attacks,
     spellEntries: [],
     characterAbilities: [],
+    raceBonuses: base.raceBonuses,
     featuresAndTraits: `Тактика: ${template.tactic}\nДобыча: ${template.loot}`,
     spellcastingAbility: base.spellcastingAbility,
     spellSaveDc: base.spellSaveDc,

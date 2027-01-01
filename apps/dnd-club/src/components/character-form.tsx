@@ -4,7 +4,13 @@ import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createCharacter, updateCharacter } from "@/lib/character-actions"
 import { abilityModifier } from "@/lib/character-utils"
-import { generateBaseCharacter } from "@/lib/character-generator"
+import { generateBaseCharacter, findCatalogEntry } from "@/lib/character-generator"
+import { STANDARD_RACES, STANDARD_CLASSES } from "@/lib/dnd-races-classes"
+import { normalizeRaceBonuses, deriveCharacterSnapshot } from "@/lib/character-derivation"
+import { classSelectionPatch, raceSelectionPatch, type CatalogBonusPatch } from "@/lib/catalog-bonuses"
+import { raceBonusLabel, classBonusLabel, type CatalogRace, type CatalogClass } from "@/lib/catalog-types"
+import CatalogSelect from "@/components/catalog-select"
+import BonusApplyConfirm from "@/components/bonus-apply-confirm"
 import NumberField from "@/components/number-field"
 import InventoryEditor from "@/components/inventory-editor"
 import SpellEditor from "@/components/spell-editor"
@@ -18,7 +24,6 @@ import {
   normalizeSpellEntries,
   type SpellEntry,
 } from "@/lib/dnd-spells"
-import { deriveCharacterSnapshot } from "@/lib/character-derivation"
 import { proficiencyBonusForLevel } from "@/lib/dnd-progression"
 
 const ABILITIES = [
@@ -73,6 +78,8 @@ type Props = {
   catalogItems?: CatalogItem[]
   catalogSpells?: CatalogSpell[]
   catalogAbilities?: CatalogAbility[]
+  catalogRaces?: CatalogRace[]
+  catalogClasses?: CatalogClass[]
 }
 
 export default function CharacterForm({
@@ -84,6 +91,8 @@ export default function CharacterForm({
   catalogItems = [],
   catalogSpells = [],
   catalogAbilities = [],
+  catalogRaces = [],
+  catalogClasses = [],
 }: Props) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
@@ -91,6 +100,19 @@ export default function CharacterForm({
   const isEdit = !!character
   const stats = (character?.stats as Record<string, number>) || {}
   const sheet = (character?.sheet as Record<string, any>) || {}
+
+  const races = catalogRaces.length ? catalogRaces : STANDARD_RACES.map((r, i) => ({ id: `static-race-${i}`, ...r }))
+  const classes = catalogClasses.length ? catalogClasses : STANDARD_CLASSES.map((c, i) => ({ id: `static-class-${i}`, ...c }))
+  const raceOptions = races.map((r) => ({
+    name: r.name,
+    summary: raceBonusLabel(r.abilityBonuses) || `${r.speed} фт`,
+    description: `${r.size} · скорость ${r.speed} фт${r.description ? ` · ${r.description}` : ""}`,
+  }))
+  const classOptions = classes.map((c) => ({
+    name: c.name,
+    summary: classBonusLabel(c),
+    description: c.description,
+  }))
 
   const [abilityScores, setAbilityScores] = useState<Record<string, number>>({
     str: stats.str ?? 10,
@@ -145,8 +167,102 @@ export default function CharacterForm({
   const [characterAbilities, setCharacterAbilities] = useState<CharacterAbility[]>(() =>
     normalizeAbilities(sheet.characterAbilities),
   )
+  const [raceName, setRaceName] = useState(character?.race ?? "")
+  const [className, setClassName] = useState(character?.class ?? "")
+  const [raceBonuses, setRaceBonuses] = useState<Record<string, number>>(() =>
+    normalizeRaceBonuses(sheet.raceBonuses),
+  )
+  const [manualFields, setManualFields] = useState<Set<string>>(
+    () => new Set(isEdit ? ["stats", "speed", "hitDice", "savingThrows", "skills", "inventory", "gold", "hp", "spell"] : []),
+  )
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    kind: "race" | "class"
+    name: string
+    patch: CatalogBonusPatch
+    changes: string[]
+  } | null>(null)
+  const [selectReset, setSelectReset] = useState(0)
+
+  function markManual(field: string) {
+    setManualFields((prev) => (prev.has(field) ? prev : new Set(prev).add(field)))
+  }
+
+  function applyBonusPatch(patch: CatalogBonusPatch) {
+    if (patch.raceBonuses) setRaceBonuses(normalizeRaceBonuses(patch.raceBonuses))
+    if (patch.speed !== undefined) setSpeed(patch.speed)
+    if (patch.hitDice !== undefined) setHitDice(patch.hitDice)
+    if (patch.hitDiceTotal !== undefined) setHitDiceTotal(patch.hitDiceTotal)
+    if (patch.savingThrows) setSavingThrows(patch.savingThrows)
+    if (patch.skills) setSkillProfs(patch.skills)
+    if (patch.inventory) setInventory(patch.inventory)
+    if (patch.gold !== undefined) setGold(patch.gold)
+    if (patch.spellcastingAbility !== undefined) setSpellcastingAbility(patch.spellcastingAbility)
+    if (patch.maxHp !== undefined) setMaxHp(patch.maxHp)
+    if (patch.hp !== undefined) setHp(patch.hp)
+    if (patch.ac !== undefined) setAc(patch.ac)
+    if (patch.initiative !== undefined) setInitiative(patch.initiative)
+    if (patch.proficiencyBonus !== undefined) setProficiencyBonus(patch.proficiencyBonus)
+  }
+
+  function stateForBonuses() {
+    return {
+      baseStats: abilityScores,
+      raceBonuses,
+      speed,
+      level,
+      hitDice,
+      hitDiceTotal,
+      savingThrows,
+      skills: skillProfs,
+      inventory,
+      gold,
+      spellcastingAbility,
+      maxHp,
+      hp,
+      ac,
+      initiative,
+    }
+  }
+
+  function handleRaceSelect(name: string) {
+    const race = findCatalogEntry(races, name)
+    if (!race) {
+      setRaceName(name)
+      setNotice("Раса не найдена в каталоге — расовые бонусы не применены.")
+      return
+    }
+    const { patch, changes } = raceSelectionPatch(race, stateForBonuses())
+    const hasRaceLayer = Object.values(raceBonuses).some((v) => v !== 0)
+    if ((hasRaceLayer && raceBonusLabel(raceBonuses) !== raceBonusLabel(patch.raceBonuses ?? {})) ||
+        (manualFields.has("speed") && patch.speed !== undefined)) {
+      setPendingConfirm({ kind: "race", name: race.name, patch, changes })
+    } else {
+      setRaceName(race.name)
+      applyBonusPatch(patch)
+      setNotice(`Бонусы расы «${race.name}» применены автоматически: ${changes.join("; ")}.`)
+    }
+  }
+
+  function handleClassSelect(name: string) {
+    const cls = findCatalogEntry(classes, name)
+    if (!cls) {
+      setClassName(name)
+      setNotice("Класс не найден в каталоге — классовые бонусы не применены.")
+      return
+    }
+    const { patch, changes } = classSelectionPatch(cls, stateForBonuses())
+    const hasExistingData = manualFields.size > 0 || !!className
+    if (hasExistingData) {
+      setPendingConfirm({ kind: "class", name: cls.name, patch, changes })
+    } else {
+      setClassName(cls.name)
+      applyBonusPatch(patch)
+      setNotice(`Бонусы класса «${cls.name}» применены автоматически: ${changes.join("; ")}.`)
+    }
+  }
 
   function updateAbility(name: string, value: number) {
+    markManual("stats")
     setAbilityScores((prev) => ({ ...prev, [name]: value }))
   }
 
@@ -187,12 +303,9 @@ export default function CharacterForm({
   }
 
   function handleGenerate() {
-    const form = formRef.current
-    if (!form) return
-    const readValue = (name: string) =>
-      (form.querySelector(`[name="${name}"]`) as HTMLInputElement | null)?.value ?? ""
-    const generated = generateBaseCharacter(readValue("class"), readValue("race"), level)
+    const generated = generateBaseCharacter(className, raceName, level, { races, classes })
 
+    setRaceBonuses(normalizeRaceBonuses(generated.raceBonuses))
     setAbilityScores(generated.stats as Record<string, number>)
     setSavingThrows(generated.savingThrows as Record<string, boolean>)
     setSkillProfs(generated.skills)
@@ -212,6 +325,15 @@ export default function CharacterForm({
     setSpellcastingAbility(generated.spellcastingAbility)
     setSpellSaveDc(generated.spellSaveDc)
     setSpellAttackBonus(generated.spellAttackBonus)
+    markManual("stats")
+    markManual("speed")
+    markManual("hitDice")
+    markManual("savingThrows")
+    markManual("skills")
+    markManual("inventory")
+    markManual("gold")
+    markManual("hp")
+    markManual("spell")
     setError("")
     setNotice(
       `Сгенерирован базовый герой: характеристики 4d6, стартовый набор и ${generated.gold} зм по правилам 5e.`
@@ -234,6 +356,10 @@ export default function CharacterForm({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (!raceName.trim() || !className.trim()) {
+      setError("Выберите расу и класс из каталога")
+      return
+    }
     setLoading(true)
     setError("")
 
@@ -246,6 +372,9 @@ export default function CharacterForm({
     formData.set("inventory", JSON.stringify(inventory))
     formData.set("spellEntries", JSON.stringify(spellEntries))
     formData.set("characterAbilities", JSON.stringify(characterAbilities))
+    formData.set("raceBonuses", JSON.stringify(raceBonuses))
+    formData.set("race", raceName)
+    formData.set("class", className)
 
     // Поддерживаем старый формат sheet.spells для совместимости отображения.
     const spells: Record<string, string[]> = {}
@@ -273,6 +402,7 @@ export default function CharacterForm({
         spellAttackBonus: String(formData.get("spellAttackBonus") ?? ""),
         spellEntries,
         characterAbilities,
+        raceBonuses,
         acAuto: formData.get("acAuto") === "on",
         spellAuto: formData.get("spellAuto") === "on",
       },
@@ -314,8 +444,9 @@ export default function CharacterForm({
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-amber-200">Быстрый старт по правилам D&amp;D 5e</p>
             <p className="mt-1 text-xs text-slate-400">
-              Заполните класс и расу, затем нажмите кнопку: характеристики 4d6 (худший бросок
-              отбрасывается), хиты, КД, спасброски, навыки, стартовый набор класса и золото.
+              Выберите расу и класс из каталога — их бонусы применятся автоматически (ручные
+              правки не перетираются без подтверждения). Кнопка сгенерирует характеристики 4d6,
+              хиты, КД, спасброски, навыки, стартовый набор и золото.
             </p>
           </div>
           <button
@@ -328,6 +459,29 @@ export default function CharacterForm({
         </div>
         {notice && <p className="mt-2 text-xs text-green-400">{notice}</p>}
       </div>
+      {pendingConfirm && (
+        <BonusApplyConfirm
+          title={`Применить бонусы «${pendingConfirm.name}»?`}
+          changes={pendingConfirm.changes}
+          onApply={() => {
+            if (pendingConfirm.kind === "race") setRaceName(pendingConfirm.name)
+            else setClassName(pendingConfirm.name)
+            applyBonusPatch(pendingConfirm.patch)
+            setPendingConfirm(null)
+            setNotice(`Бонусы «${pendingConfirm.name}» применены.`)
+          }}
+          onNameOnly={() => {
+            if (pendingConfirm.kind === "race") setRaceName(pendingConfirm.name)
+            else setClassName(pendingConfirm.name)
+            setPendingConfirm(null)
+            setNotice("Выбрано только название — существующие поля не изменены.")
+          }}
+          onCancel={() => {
+            setPendingConfirm(null)
+            setSelectReset((v) => v + 1)
+          }}
+        />
+      )}
       <div className={sectionClass}>
         <h2 className="text-lg font-bold mb-4 text-amber-400">Основная информация</h2>
         <div className="grid md:grid-cols-3 gap-4">
@@ -336,12 +490,30 @@ export default function CharacterForm({
             <input name="name" required defaultValue={character?.name ?? ""} className={inputClass} />
           </div>
           <div>
-            <label className={labelClass}>Раса *</label>
-            <input name="race" required defaultValue={character?.race ?? ""} className={inputClass} />
+            <CatalogSelect
+              key={`race-${selectReset}`}
+              label="Раса *"
+              options={raceOptions}
+              value={raceName}
+              onSelect={handleRaceSelect}
+              placeholder="Выберите расу из каталога…"
+              inputClass={inputClass}
+              labelClass={labelClass}
+            />
+            <input name="race" type="hidden" value={raceName} />
           </div>
           <div>
-            <label className={labelClass}>Класс *</label>
-            <input name="class" required defaultValue={character?.class ?? ""} className={inputClass} />
+            <CatalogSelect
+              key={`class-${selectReset}`}
+              label="Класс *"
+              options={classOptions}
+              value={className}
+              onSelect={handleClassSelect}
+              placeholder="Выберите класс из каталога…"
+              inputClass={inputClass}
+              labelClass={labelClass}
+            />
+            <input name="class" type="hidden" value={className} />
           </div>
           <div>
             <label className={labelClass}>Уровень</label>
@@ -402,6 +574,11 @@ export default function CharacterForm({
             </div>
           ))}
         </div>
+        {Object.values(raceBonuses).some((v) => v !== 0) && (
+          <p className="mt-2 text-xs text-emerald-300">
+            Расовые бонусы (отдельный слой): {raceBonusLabel(raceBonuses)}
+          </p>
+        )}
       </div>
 
       <div className={sectionClass}>
@@ -409,11 +586,11 @@ export default function CharacterForm({
         <div className="grid md:grid-cols-4 gap-4">
           <div>
             <label className={labelClass}>HP (текущие)</label>
-            <NumberField name="hp" min={0} value={hp} onValueChange={setHp} className={inputClass} />
+            <NumberField name="hp" min={0} value={hp} onValueChange={(v) => { markManual("hp"); setHp(v) }} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Макс. HP</label>
-            <NumberField name="maxHp" min={1} value={maxHp} onValueChange={setMaxHp} className={inputClass} />
+            <NumberField name="maxHp" min={1} value={maxHp} onValueChange={(v) => { markManual("hp"); setMaxHp(v) }} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Врем. HP</label>
@@ -421,7 +598,7 @@ export default function CharacterForm({
           </div>
           <div>
             <label className={labelClass}>КД (Класс брони)</label>
-            <NumberField name="ac" min={1} value={ac} onValueChange={setAc} className={inputClass} />
+            <NumberField name="ac" min={1} value={ac} onValueChange={(v) => { markManual("ac"); setAc(v) }} className={inputClass} />
             <label className="flex items-center gap-2 mt-1 cursor-pointer">
               <input name="acAuto" type="checkbox" defaultChecked={sheet.acAuto !== false} className="w-4 h-4 accent-emerald-500" />
               <span className="text-xs text-slate-400">Авто: броня + щит + бонусы</span>
@@ -433,7 +610,7 @@ export default function CharacterForm({
           </div>
           <div>
             <label className={labelClass}>Скорость (базовая)</label>
-            <NumberField name="speed" min={0} value={speed} onValueChange={setSpeed} className={inputClass} />
+            <NumberField name="speed" min={0} value={speed} onValueChange={(v) => { markManual("speed"); setSpeed(v) }} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>Бонус мастерства</label>
@@ -463,7 +640,7 @@ export default function CharacterForm({
           </div>
           <div>
             <label className={labelClass}>Кость хитов</label>
-            <input name="hitDice" className={inputClass} value={hitDice} onChange={(e) => setHitDice(e.target.value)} placeholder="к8, к10, к12..." />
+            <input name="hitDice" className={inputClass} value={hitDice} onChange={(e) => { markManual("hitDice"); setHitDice(e.target.value) }} placeholder="к8, к10, к12..." />
           </div>
           <div>
             <label className={labelClass}>Кол-во костей хитов</label>
@@ -483,7 +660,7 @@ export default function CharacterForm({
                 <input
                   type="checkbox"
                   checked={!!savingThrows[st.name]}
-                  onChange={(e) => setSavingThrows({ ...savingThrows, [st.name]: e.target.checked })}
+                  onChange={(e) => { markManual("savingThrows"); setSavingThrows({ ...savingThrows, [st.name]: e.target.checked }) }}
                   className="w-4 h-4 accent-amber-500"
                 />
                 <span className="w-8 text-center font-mono text-sm font-bold text-slate-200">{total >= 0 ? "+" : ""}{total}</span>
@@ -506,7 +683,7 @@ export default function CharacterForm({
                 <input
                   type="checkbox"
                   checked={!!skillProfs[sk.name]}
-                  onChange={(e) => setSkillProfs({ ...skillProfs, [sk.name]: e.target.checked })}
+                  onChange={(e) => { markManual("skills"); setSkillProfs({ ...skillProfs, [sk.name]: e.target.checked }) }}
                   className="w-4 h-4 accent-amber-500"
                 />
                 <span className="w-8 text-center font-mono text-sm font-bold text-slate-200">{total >= 0 ? "+" : ""}{total}</span>
@@ -639,7 +816,7 @@ export default function CharacterForm({
         <div className="grid md:grid-cols-3 gap-4 mb-4">
           <div>
             <label className={labelClass}>Заговорная х-ка</label>
-            <input name="spellcastingAbility" className={inputClass} value={spellcastingAbility} onChange={(e) => setSpellcastingAbility(e.target.value)} placeholder="МДР, ИНТ, ХАР..." />
+            <input name="spellcastingAbility" className={inputClass} value={spellcastingAbility} onChange={(e) => { markManual("spell"); setSpellcastingAbility(e.target.value) }} placeholder="МДР, ИНТ, ХАР..." />
           </div>
           <div>
             <label className={labelClass}>Сл спасброска</label>
@@ -668,7 +845,7 @@ export default function CharacterForm({
         <h2 className="text-lg font-bold mb-4 text-amber-400">Инвентарь</h2>
         <InventoryEditor
           items={inventory}
-          onItemsChange={setInventory}
+          onItemsChange={(items) => { markManual("inventory"); setInventory(items) }}
           catalogItems={catalogItems}
           gold={gold}
         />
@@ -682,7 +859,7 @@ export default function CharacterForm({
             min={0}
             max={999999}
             value={gold}
-            onValueChange={setGold}
+            onValueChange={(v) => { markManual("gold"); setGold(v) }}
             className="w-28 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-yellow-300 font-semibold outline-none focus:border-amber-400"
           />
           <span className="text-xs text-slate-500">50 зм = 1 фнт. в переноске</span>

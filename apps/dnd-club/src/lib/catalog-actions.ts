@@ -3,7 +3,8 @@
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
-import { DEFAULT_ITEM_CATEGORY } from "@/lib/catalog-types"
+import { DEFAULT_ITEM_CATEGORY, type CatalogClass } from "@/lib/catalog-types"
+import { SKILL_KEYS } from "@/lib/character-utils"
 
 async function requireSAdmin() {
   const session = await auth()
@@ -193,6 +194,161 @@ export async function deleteCatalogAbility(id: string) {
   await requireSAdmin()
   try {
     await prisma.catalogAbility.delete({ where: { id } })
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+}
+
+const ABILITY_KEYS = new Set(["str", "dex", "con", "int", "wis", "cha"])
+const CASTER_KINDS = new Set(["none", "full", "half", "warlock"])
+const VALID_SKILLS = new Set(SKILL_KEYS)
+
+function parseJson<T>(raw: string | null, fallback: T): T {
+  if (!raw) return fallback
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+function sanitizeAbilityBonuses(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {}
+  const out: Record<string, number> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!ABILITY_KEYS.has(key)) continue
+    const num = Math.round(Number(value))
+    if (!Number.isFinite(num) || num === 0) continue
+    out[key] = Math.min(10, Math.max(-10, num))
+  }
+  return out
+}
+
+function sanitizeSavingThrows(raw: unknown): string[] {
+  return Array.isArray(raw)
+    ? Array.from(new Set(raw.filter((v): v is string => typeof v === "string" && ABILITY_KEYS.has(v))))
+    : []
+}
+
+function sanitizeSkillOptions(raw: unknown): string[] {
+  return Array.isArray(raw)
+    ? Array.from(new Set(raw.filter((v): v is string => typeof v === "string" && VALID_SKILLS.has(v))))
+    : []
+}
+
+function sanitizeStartingEquipment(raw: unknown): { name: string; qty: number }[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .slice(0, 40)
+    .map((entry: unknown) => {
+      const row = (entry ?? {}) as Record<string, unknown>
+      return {
+        name: typeof row.name === "string" ? row.name.trim().slice(0, 120) : "",
+        qty: Math.max(1, Math.min(999, Math.floor(Number(row.qty) || 1))),
+      }
+    })
+    .filter((entry) => entry.name)
+}
+
+function sanitizeStartingGold(raw: unknown): { dice: number; sides: number; multiplier: number } {
+  const row = (raw ?? {}) as Record<string, unknown>
+  return {
+    dice: Math.max(0, Math.min(20, Math.floor(Number(row.dice) || 0))),
+    sides: Math.max(2, Math.min(100, Math.floor(Number(row.sides) || 4))),
+    multiplier: Math.max(0, Math.min(1000, Math.floor(Number(row.multiplier) || 0))),
+  }
+}
+
+/** Создаёт или обновляет расу каталога. */
+export async function saveCatalogRace(formData: FormData): Promise<{ id: string; name: string }> {
+  await requireSAdmin()
+  const id = readString(formData, "id", 64)
+  const name = readString(formData, "name", 120)
+  if (!name) throw new Error("Укажите название расы")
+
+  const abilityBonuses = sanitizeAbilityBonuses(parseJson(readString(formData, "abilityBonuses", 500), {}))
+  const speed = Math.round(clampNumber(formData.get("speed"), 0, 120))
+  const size = readString(formData, "size", 40) || "Средний"
+  const description = readString(formData, "description", 2000)
+
+  let saved: { id: string; name: string }
+  try {
+    if (id) {
+      saved = await prisma.catalogRace.update({
+        where: { id },
+        data: { name, abilityBonuses, speed, size, description },
+        select: { id: true, name: true },
+      })
+    } else {
+      saved = await prisma.catalogRace.create({
+        data: { name, abilityBonuses, speed, size, description },
+        select: { id: true, name: true },
+      })
+    }
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+  return saved
+}
+
+/** Удаляет расу каталога. */
+export async function deleteCatalogRace(id: string) {
+  await requireSAdmin()
+  try {
+    await prisma.catalogRace.delete({ where: { id } })
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+}
+
+/** Создаёт или обновляет класс каталога. */
+export async function saveCatalogClass(formData: FormData): Promise<{ id: string; name: string }> {
+  await requireSAdmin()
+  const id = readString(formData, "id", 64)
+  const name = readString(formData, "name", 120)
+  if (!name) throw new Error("Укажите название класса")
+
+  const hitDieRaw = readString(formData, "hitDie", 4).toLowerCase()
+  const hitDie = ["d6", "d8", "d10", "d12"].includes(hitDieRaw) ? hitDieRaw : "d8"
+  const savingThrows = sanitizeSavingThrows(parseJson(readString(formData, "savingThrows", 100), []))
+  const skillOptions = sanitizeSkillOptions(parseJson(readString(formData, "skillOptions", 1000), []))
+  const skillCount = Math.round(clampNumber(formData.get("skillCount"), 0, 8))
+  const abilityRaw = readString(formData, "spellcastingAbility", 10).toLowerCase()
+  const spellcastingAbility = ABILITY_KEYS.has(abilityRaw) ? abilityRaw : ""
+  const casterRaw = readString(formData, "casterKind", 20)
+  const casterKind: CatalogClass["casterKind"] = CASTER_KINDS.has(casterRaw)
+    ? (casterRaw as CatalogClass["casterKind"])
+    : "none"
+  const startingEquipment = sanitizeStartingEquipment(parseJson(readString(formData, "startingEquipment", 6000), []))
+  const startingGold = sanitizeStartingGold(parseJson(readString(formData, "startingGold", 200), {}))
+  const description = readString(formData, "description", 2000)
+
+  const data = {
+    name, hitDie, savingThrows, skillOptions, skillCount,
+    spellcastingAbility, casterKind, startingEquipment, startingGold, description,
+  }
+  let saved: { id: string; name: string }
+  try {
+    if (id) {
+      saved = await prisma.catalogClass.update({ where: { id }, data, select: { id: true, name: true } })
+    } else {
+      saved = await prisma.catalogClass.create({ data, select: { id: true, name: true } })
+    }
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+  return saved
+}
+
+/** Удаляет класс каталога. */
+export async function deleteCatalogClass(id: string) {
+  await requireSAdmin()
+  try {
+    await prisma.catalogClass.delete({ where: { id } })
   } catch (error) {
     describeError(error)
   }

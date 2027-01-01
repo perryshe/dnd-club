@@ -1,6 +1,8 @@
 import { STANDARD_ITEMS } from "@/lib/dnd-items"
+import { STANDARD_RACES, STANDARD_CLASSES } from "@/lib/dnd-races-classes"
 import { abilityModifier } from "@/lib/character-utils"
 import { deriveItemStatsFromNote, type InventoryItem } from "@/lib/inventory"
+import type { CatalogClass, CatalogRace } from "@/lib/catalog-types"
 
 export type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha"
 
@@ -12,7 +14,10 @@ export type GeneratedAttack = {
 }
 
 export type GeneratedCharacter = {
+  /** Базовые характеристики без расовых бонусов (слой хранится отдельно). */
   stats: Record<AbilityKey, number>
+  /** Расовые бонусы к характеристикам, сохраняемые в sheet.raceBonuses. */
+  raceBonuses: Record<AbilityKey, number>
   level: number
   hp: number
   maxHp: number
@@ -404,7 +409,7 @@ function racialBonuses(race: string): Partial<Record<AbilityKey, number>> {
   return {}
 }
 
-function pickSkills(pool: string[], count: number): Record<string, boolean> {
+export function pickSkillsFromPool(pool: string[], count: number): Record<string, boolean> {
   const shuffled = [...pool].sort(() => Math.random() - 0.5)
   const chosen = new Set(shuffled.slice(0, Math.min(count, shuffled.length)))
   return Object.fromEntries(ALL_SKILLS.map((skill) => [skill, chosen.has(skill)]))
@@ -414,7 +419,7 @@ const STANDARD_BY_NAME = new Map(
   STANDARD_ITEMS.map((entry) => [normalizeClassName(entry.name), entry]),
 )
 
-function buildInventory(kit: KitEntry[]): InventoryItem[] {
+export function buildInventoryFromKit(kit: KitEntry[]): InventoryItem[] {
   let equippedWeapon = false
   let equippedArmor = false
   let equippedShield = false
@@ -465,16 +470,38 @@ function acIsShield(derived: ReturnType<typeof deriveItemStatsFromNote>, name: s
   return derived.ac === 0 && (derived.shield || /щит/i.test(name))
 }
 
+/** Находит запись в каталоге по точному имени или по вхождению (поддерживает алиасы вроде «маг»). */
+export function findCatalogEntry<T extends { name: string }>(
+  entries: T[],
+  value: string,
+): T | undefined {
+  const needle = normalizeClassName(value)
+  if (!needle) return undefined
+  return (
+    entries.find((entry) => normalizeClassName(entry.name) === needle) ??
+    entries.find((entry) => needle.includes(normalizeClassName(entry.name)))
+  )
+}
+
+export type CatalogForGeneration = {
+  races?: CatalogRace[]
+  classes?: CatalogClass[]
+}
+
 /**
  * Собирает базового персонажа 5e: характеристики 4d6-худший, расовые бонусы,
  * хиты, КД, спасброски/навыки класса, атаку, стартовый набор и золото по PHB.
+ * Если передан каталог рас/классов, бонусы и стартовый набор берутся из него.
  */
 export function generateBaseCharacter(
   className: string,
   race = "",
   level = 1,
+  catalog: CatalogForGeneration = {},
 ): GeneratedCharacter {
   const profile = profileFor(className)
+  const catalogClass = findCatalogEntry(catalog.classes ?? STANDARD_CLASSES, className)
+  const catalogRace = findCatalogEntry(catalog.races ?? STANDARD_RACES, race)
   const safeLevel = Math.max(1, Math.min(20, Math.floor(level) || 1))
   const proficiencyBonus = 2 + Math.floor((safeLevel - 1) / 4)
 
@@ -485,29 +512,43 @@ export function generateBaseCharacter(
     stats[key] = rolls[index] ?? 10
   })
 
-  const bonuses = racialBonuses(race)
+  const bonuses = catalogRace && Object.keys(catalogRace.abilityBonuses).length > 0
+    ? catalogRace.abilityBonuses
+    : racialBonuses(race)
+  const raceBonuses = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 } as Record<AbilityKey, number>
   for (const key of Object.keys(bonuses) as AbilityKey[]) {
-    stats[key] = Math.min(20, stats[key] + (bonuses[key] ?? 0))
+    raceBonuses[key] = Math.max(-20, Math.min(20, Math.round(Number(bonuses[key]) || 0)))
   }
+  const effective = Object.fromEntries(
+    (Object.keys(stats) as AbilityKey[]).map((key) => [key, stats[key] + raceBonuses[key]]),
+  ) as Record<AbilityKey, number>
 
-  const conMod = abilityModifier(stats.con)
-  const dexMod = abilityModifier(stats.dex)
-  const perLevel = Math.max(1, Math.floor(profile.hitDie / 2) + 1 + conMod)
-  const maxHp = Math.max(1, profile.hitDie + conMod + (safeLevel - 1) * perLevel)
+  const hitDie = catalogClass ? Math.max(4, Math.min(20, Number(catalogClass.hitDie.slice(1)) || profile.hitDie)) : profile.hitDie
+  const saves = catalogClass?.savingThrows.length ? catalogClass.savingThrows : profile.saves
+  const skillPool = catalogClass?.skillOptions.length ? catalogClass.skillOptions : profile.skillPool
+  const skillCount = catalogClass ? catalogClass.skillCount : profile.skillCount
+  const kit: KitEntry[] = catalogClass?.startingEquipment.length ? catalogClass.startingEquipment : profile.kit
+  const goldSpec = catalogClass?.startingGold.dice ? catalogClass.startingGold : profile.gold
+  const spellcastingKey = (catalogClass?.spellcastingAbility || profile.spellcasting) as AbilityKey | ""
+
+  const conMod = abilityModifier(effective.con)
+  const dexMod = abilityModifier(effective.dex)
+  const perLevel = Math.max(1, Math.floor(hitDie / 2) + 1 + conMod)
+  const maxHp = Math.max(1, hitDie + conMod + (safeLevel - 1) * perLevel)
 
   let ac = 10 + dexMod
   if (profile.unarmored === "barbarian") {
     ac = 10 + dexMod + conMod
   } else if (profile.unarmored === "monk") {
-    ac = 10 + dexMod + abilityModifier(stats.wis)
+    ac = 10 + dexMod + abilityModifier(effective.wis)
   } else if (profile.armor) {
     ac = profile.armor.base + Math.min(dexMod, profile.armor.dexCap ?? 99)
     if (profile.shield) ac += 2
   }
   if (profile.unarmored && profile.shield) ac += 2
 
-  const attackMod = abilityModifier(stats[profile.attack.ability]) + proficiencyBonus
-  const damageMod = abilityModifier(stats[profile.attack.ability])
+  const attackMod = abilityModifier(effective[profile.attack.ability]) + proficiencyBonus
+  const damageMod = abilityModifier(effective[profile.attack.ability])
   const attacks: GeneratedAttack[] = [
     {
       name: profile.attack.name,
@@ -520,36 +561,37 @@ export function generateBaseCharacter(
   const savingThrows = Object.fromEntries(
     (["str", "dex", "con", "int", "wis", "cha"] as AbilityKey[]).map((key) => [
       key,
-      profile.saves.includes(key),
+      saves.includes(key),
     ]),
   ) as Record<AbilityKey, boolean>
 
-  const spellcastingAbility = profile.spellcasting
-    ? { str: "СИЛ", dex: "ЛВК", con: "ВЫН", int: "ИНТ", wis: "МДР", cha: "ХАР" }[profile.spellcasting]
+  const spellcastingAbility = spellcastingKey
+    ? { str: "СИЛ", dex: "ЛВК", con: "ВЫН", int: "ИНТ", wis: "МДР", cha: "ХАР" }[spellcastingKey]
     : ""
-  const spellMod = profile.spellcasting
-    ? abilityModifier(stats[profile.spellcasting]) + proficiencyBonus
+  const spellMod = spellcastingKey
+    ? abilityModifier(effective[spellcastingKey]) + proficiencyBonus
     : 0
 
   return {
     stats,
+    raceBonuses,
     level: safeLevel,
     hp: maxHp,
     maxHp,
     ac,
     initiative: dexMod,
-    speed: 30,
+    speed: catalogRace?.speed ?? 30,
     proficiencyBonus,
-    hitDice: `d${profile.hitDie}`,
+    hitDice: `d${hitDie}`,
     hitDiceTotal: safeLevel,
-    gold: rollDice(profile.gold.dice, profile.gold.sides) * profile.gold.multiplier,
+    gold: rollDice(goldSpec.dice, goldSpec.sides) * goldSpec.multiplier,
     savingThrows,
-    skills: pickSkills(profile.skillPool, profile.skillCount),
+    skills: pickSkillsFromPool(skillPool, skillCount),
     attacks,
-    inventory: buildInventory(profile.kit),
+    inventory: buildInventoryFromKit(kit),
     spellcastingAbility,
-    spellSaveDc: profile.spellcasting ? 8 + proficiencyBonus + abilityModifier(stats[profile.spellcasting]) : 0,
-    spellAttackBonus: profile.spellcasting
+    spellSaveDc: spellcastingKey ? 8 + proficiencyBonus + abilityModifier(effective[spellcastingKey]) : 0,
+    spellAttackBonus: spellcastingKey
       ? spellMod >= 0
         ? `+${spellMod}`
         : String(spellMod)

@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import CharacterForm from "@/components/character-form"
-import { getCatalogAbilities, getCatalogItems, getCatalogSpells } from "@/lib/catalog"
+import { getCatalogAbilities, getCatalogClasses, getCatalogItems, getCatalogRaces, getCatalogSpells } from "@/lib/catalog"
 
 export default async function CreateOneShotCharacterPage({ params }: { params: { slug: string } }) {
   const session = await auth()
@@ -18,10 +18,12 @@ export default async function CreateOneShotCharacterPage({ params }: { params: {
   if (session.user.role === "pending") redirect(`/${campaign.slug}`)
   if (campaign.status !== "approved" && !isAdmin && !isAuthor) redirect(`/${campaign.slug}`)
 
-  const [catalogItems, catalogSpells, catalogAbilities] = await Promise.all([
+  const [catalogItems, catalogSpells, catalogAbilities, catalogRaces, catalogClasses] = await Promise.all([
     getCatalogItems(),
     getCatalogSpells(),
     getCatalogAbilities(),
+    getCatalogRaces(),
+    getCatalogClasses(),
   ])
 
   return (
@@ -42,6 +44,8 @@ export default async function CreateOneShotCharacterPage({ params }: { params: {
             catalogItems={catalogItems}
             catalogSpells={catalogSpells}
             catalogAbilities={catalogAbilities}
+            catalogRaces={catalogRaces}
+            catalogClasses={catalogClasses}
             inputClass="w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-500 outline-none"
             btnClass="bg-amber-600"
             btnHoverClass="hover:bg-amber-700"
