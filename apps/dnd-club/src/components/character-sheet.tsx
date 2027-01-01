@@ -9,7 +9,7 @@ import { copyCharacterToCampaign } from "@/lib/oneshot-actions"
 import MobileCharacterSheet from "@/components/character-sheet-mobile"
 import HeroStars from "@/components/hero-stars"
 import { getRecentSessions, heroStarInfo } from "@/lib/hero-stars"
-import { getCatalogAbilities, getCatalogClasses, getCatalogItems, getCatalogRaces, getCatalogSpells } from "@/lib/catalog"
+import { getCatalogAbilities, getCatalogClasses, getCatalogExtras, getCatalogItems, getCatalogRaces, getCatalogSpells } from "@/lib/catalog"
 
 export default async function CharacterSheet({
   characterId,
@@ -43,6 +43,7 @@ export default async function CharacterSheet({
     getCatalogRaces(),
     getCatalogClasses(),
   ])
+  const extras = await getCatalogExtras()
   const isAdmin = !!session && (session.user.role === "admin" || session.user.role === "sadmin")
   const isOwner = session?.user?.id === character.userId
 
@@ -61,6 +62,7 @@ export default async function CharacterSheet({
         catalogAbilities={catalogAbilities}
         catalogRaces={catalogRaces}
         catalogClasses={catalogClasses}
+        {...extras}
       />
     )
   }

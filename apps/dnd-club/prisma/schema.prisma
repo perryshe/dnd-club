@@ -564,6 +564,60 @@ model CatalogClass {
   @@map("catalog_classes")
 }
 
+// Каталог предысторий D&D 5e (редактируется суперадмином).
+model CatalogBackground {
+  id                String   @id @default(cuid())
+  name              String   @unique
+  /** Владение навыками: ["insight", "religion"]. */
+  skillOptions      Json     @default("[]") @map("skill_options")
+  /** Стартовое снаряжение: [{"name": "…", "qty": 1}]. */
+  startingEquipment Json     @default("[]") @map("starting_equipment")
+  /** Черта предыстории. */
+  feature           String   @default("")
+  description       String   @default("")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("catalog_backgrounds")
+}
+
+// Каталог подклассов/архетипов D&D 5e (редактируется суперадмином).
+model CatalogSubclass {
+  id          String   @id @default(cuid())
+  /** Название класса из CatalogClass. */
+  className   String   @map("class_name")
+  name        String
+  /** Уровень, на котором выбирается подкласс. */
+  chosenLevel Int      @default(3) @map("chosen_level")
+  description String   @default("")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([className, name])
+  @@map("catalog_subclasses")
+}
+
+// Каталог классовых и подклассовых умений по уровням (редактируется суперадмином).
+model CatalogFeature {
+  id          String   @id @default(cuid())
+  /** Название класса из CatalogClass; "" — общее для всех классов. */
+  className   String   @default("") @map("class_name")
+  /** Название подкласса; "" — умение базового класса. */
+  subclass    String   @default("")
+  name        String
+  level       Int      @default(1)
+  description String   @default("")
+  /** Автоматический эффект: "", "ac", "maxHp", "speed", "initiative", "str"… */
+  effectStat  String   @default("") @map("effect_stat")
+  effectValue Int      @default(0) @map("effect_value")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([className, subclass, name])
+  @@index([className, subclass, level])
+  @@map("catalog_features")
+}
+
 // Лог действий зарегистрированных пользователей (виден суперадмину).
 model ActionLog {
   id        String   @id @default(cuid())

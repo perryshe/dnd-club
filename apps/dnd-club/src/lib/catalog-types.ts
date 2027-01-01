@@ -63,6 +63,40 @@ export type CatalogClass = {
   updatedAt?: string
 }
 
+/** Предыстория из каталога D&D 5e: навыки, стартовое снаряжение и черта. */
+export type CatalogBackground = {
+  id: string
+  name: string
+  skillOptions: string[]
+  startingEquipment: { name: string; qty: number }[]
+  feature: string
+  description: string
+  updatedAt?: string
+}
+
+/** Подкласс/архетип конкретного класса D&D 5e. */
+export type CatalogSubclass = {
+  id: string
+  className: string
+  name: string
+  chosenLevel: number
+  description: string
+  updatedAt?: string
+}
+
+/** Классовое или подклассовое умение, открываемое на определённом уровне. */
+export type CatalogFeature = {
+  id: string
+  className: string
+  subclass: string
+  name: string
+  level: number
+  description: string
+  effectStat: string
+  effectValue: number
+  updatedAt?: string
+}
+
 export const ABILITY_EFFECT_STATS = [
   { value: "", label: "Не меняет" },
   { value: "ac", label: "КД" },

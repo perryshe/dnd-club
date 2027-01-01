@@ -5,7 +5,7 @@ import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import CharacterForm from "@/components/character-form"
 import { ErrorBoundary } from "@/components/error-boundary"
-import { getCatalogAbilities, getCatalogClasses, getCatalogItems, getCatalogRaces, getCatalogSpells } from "@/lib/catalog"
+import { getCatalogAbilities, getCatalogClasses, getCatalogExtras, getCatalogItems, getCatalogRaces, getCatalogSpells } from "@/lib/catalog"
 
 export default async function EditCharacterPage({
   params,
@@ -34,6 +34,7 @@ export default async function EditCharacterPage({
     getCatalogRaces(),
     getCatalogClasses(),
   ])
+  const extras = await getCatalogExtras()
 
   return (
     <div className="min-h-screen bg-slate-900 text-white">
@@ -60,6 +61,7 @@ export default async function EditCharacterPage({
               catalogAbilities={catalogAbilities}
               catalogRaces={catalogRaces}
               catalogClasses={catalogClasses}
+              {...extras}
               inputClass="w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-red-500 outline-none"
               btnClass="bg-red-600"
               btnHoverClass="hover:bg-red-700"

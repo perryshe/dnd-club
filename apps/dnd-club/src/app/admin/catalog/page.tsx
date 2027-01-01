@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft, BookOpen } from "lucide-react"
 import { auth } from "@/lib/auth"
-import { getCatalogAbilities, getCatalogClasses, getCatalogItems, getCatalogRaces, getCatalogSpells } from "@/lib/catalog"
+import { getCatalogAbilities, getCatalogClasses, getCatalogExtras, getCatalogItems, getCatalogRaces, getCatalogSpells } from "@/lib/catalog"
 import CatalogAdmin from "@/components/catalog-admin"
 
 export default async function CatalogAdminPage() {
@@ -18,6 +18,7 @@ export default async function CatalogAdminPage() {
     getCatalogRaces(),
     getCatalogClasses(),
   ])
+  const extras = await getCatalogExtras()
 
   return (
     <div className="min-h-screen bg-slate-900 text-white">
@@ -43,7 +44,7 @@ export default async function CatalogAdminPage() {
 
       <main className="container mx-auto max-w-6xl px-4 pb-16">
         <section className="rounded-xl border border-slate-700 bg-slate-800 p-4 sm:p-6">
-          <CatalogAdmin items={items} spells={spells} abilities={abilities} races={races} classes={classes} />
+          <CatalogAdmin items={items} spells={spells} abilities={abilities} races={races} classes={classes} {...extras} />
         </section>
         <p className="mt-4 text-xs text-slate-500">
           Совет: у заклинания можно указать ссылку на полное описание — она появится

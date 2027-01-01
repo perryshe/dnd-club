@@ -38,7 +38,18 @@ import { deriveCharacterSnapshot, normalizeRaceBonuses } from "@/lib/character-d
 import { findCatalogEntry } from "@/lib/character-generator";
 import { classSelectionPatch, raceSelectionPatch, type CatalogBonusPatch } from "@/lib/catalog-bonuses";
 import { STANDARD_RACES, STANDARD_CLASSES } from "@/lib/dnd-races-classes";
-import { raceBonusLabel, classBonusLabel, type CatalogRace, type CatalogClass } from "@/lib/catalog-types";
+import { getBackgrounds } from "@/lib/dnd-backgrounds";
+import { getSubclasses } from "@/lib/dnd-subclasses";
+import { getFeatures, applicableFeatures, mergeAutoFeatures, normalizeClassName } from "@/lib/dnd-features";
+import {
+  raceBonusLabel,
+  classBonusLabel,
+  type CatalogBackground,
+  type CatalogClass,
+  type CatalogFeature,
+  type CatalogRace,
+  type CatalogSubclass,
+} from "@/lib/catalog-types";
 import CatalogSelect from "@/components/catalog-select";
 import BonusApplyConfirm from "@/components/bonus-apply-confirm";
 import {
@@ -98,6 +109,9 @@ type Props = {
   catalogAbilities?: CatalogAbility[];
   catalogRaces?: CatalogRace[];
   catalogClasses?: CatalogClass[];
+  catalogBackgrounds?: CatalogBackground[];
+  catalogSubclasses?: CatalogSubclass[];
+  catalogFeatures?: CatalogFeature[];
   /** "desktop" — встраиваемый редактор с вкладками без мобильного низа. */
   variant?: "mobile" | "desktop";
 };
@@ -166,6 +180,9 @@ export default function MobileCharacterSheet(props: Props) {
   const classes = props.catalogClasses?.length
     ? props.catalogClasses
     : STANDARD_CLASSES.map((c, i) => ({ id: `static-class-${i}`, ...c }));
+  const backgrounds = props.catalogBackgrounds?.length ? props.catalogBackgrounds : getBackgrounds();
+  const subclasses = props.catalogSubclasses?.length ? props.catalogSubclasses : getSubclasses();
+  const features = props.catalogFeatures?.length ? props.catalogFeatures : getFeatures();
   const raceOptions = races.map((r) => ({
     name: r.name,
     summary: raceBonusLabel(r.abilityBonuses) || `${r.speed} фт`,
@@ -231,6 +248,7 @@ export default function MobileCharacterSheet(props: Props) {
   const [selectReset, setSelectReset] = useState(0);
   const [level, setLevel] = useState(character.level || 1);
   const [background, setBackground] = useState(character.background || "");
+  const [subclass, setSubclass] = useState((sheet.subclass as string) || "");
   const [alignment, setAlignment] = useState(character.alignment || "");
   const [xp, setXp] = useState(character.experiencePoints || 0);
   const [hp, setHp] = useState<number>(character.hp || 10);
@@ -253,7 +271,22 @@ export default function MobileCharacterSheet(props: Props) {
   const [ideals, setIdeals] = useState(sheet.ideals || "");
   const [bonds, setBonds] = useState(sheet.bonds || "");
   const [flaws, setFlaws] = useState(sheet.flaws || "");
-  const [featuresAndTraits, setFeaturesAndTraits] = useState(sheet.featuresAndTraits || "");
+  const [featuresAndTraits, setFeaturesAndTraits] = useState<string>(
+    (sheet.featuresAndTraits as string) || "",
+  );
+  const backgroundOptions = backgrounds.map((bg) => ({
+    name: bg.name,
+    summary: bg.skillOptions.map((k) => k).join(", ") || "Предыстория",
+    description: `${bg.feature}${bg.description ? ` · ${bg.description}` : ""}`,
+  }));
+  const subclassOptions = subclasses
+    .filter((s) => !charClass || normalizeClassName(s.className) === normalizeClassName(charClass))
+    .map((s) => ({
+      name: s.name,
+      summary: `${s.className} · ур. ${s.chosenLevel}`,
+      description: s.description,
+    }));
+  const availableFeatures = applicableFeatures(charClass, subclass, level, features);
   const [spellcastingAbility, setSpellcastingAbility] = useState(sheet.spellcastingAbility || "");
   const [spellSaveDc, setSpellSaveDc] = useState(sheet.spellSaveDc ?? 0);
   const [spellAttackBonus, setSpellAttackBonus] = useState(sheet.spellAttackBonus || "");
@@ -382,6 +415,7 @@ export default function MobileCharacterSheet(props: Props) {
     fd.set("class", charClass);
     fd.set("level", String(level));
     fd.set("background", background);
+    fd.set("subclass", subclass);
     fd.set("alignment", alignment);
     fd.set("experiencePoints", String(xp));
     fd.set("str", String(stats.str));
@@ -468,10 +502,76 @@ export default function MobileCharacterSheet(props: Props) {
     setLastRoll(`${label}: ${formatRoll(result)}`);
   }
 
+  function syncAutoFeatures(nextClass: string, nextSubclass: string, nextLevel: number) {
+    const merged = mergeAutoFeatures(
+      nextClass,
+      nextSubclass,
+      nextLevel,
+      features,
+      featuresAndTraits,
+      characterAbilities,
+    );
+    setFeaturesAndTraits(merged.text);
+    if (merged.abilities.length !== characterAbilities.length) setCharacterAbilities(merged.abilities);
+  }
+
   function handleLevelChange(next: number) {
     setLevel(next);
     setPb(proficiencyBonusForLevel(next));
     setHitDiceTotal(next);
+    syncAutoFeatures(charClass, subclass, next);
+  }
+
+  function handleSubclassSelect(next: string) {
+    setSubclass(next);
+    syncAutoFeatures(charClass, next, level);
+  }
+
+  function handleBackgroundSelect(next: string) {
+    setBackground(next);
+    const bg = backgrounds.find((b) => b.name.toLowerCase() === next.toLowerCase());
+    if (!bg) return;
+    if (bg.skillOptions.length) {
+      setSkills((prev) => {
+        const updated = { ...prev };
+        for (const s of bg.skillOptions) updated[s] = true;
+        return updated;
+      });
+      markManual("skills");
+    }
+    if (bg.startingEquipment.length) {
+      setInventory((prev) => {
+        const existing = new Set(prev.map((i) => i.name.toLowerCase().trim()));
+        const added = normalizeInventory(
+          bg.startingEquipment
+            .filter((e) => !existing.has(e.name.toLowerCase().trim()))
+            .map((e) => {
+              const match = catalogItems.find(
+                (item) => item.name.toLowerCase().trim() === e.name.toLowerCase().trim(),
+              );
+              return {
+                name: e.name,
+                qty: e.qty,
+                note: match?.description ?? "",
+                weight: match?.weight ?? 0,
+                equipped: false,
+              };
+            }),
+        );
+        return added.length ? normalizeInventory([...prev, ...added]) : prev;
+      });
+      markManual("inventory");
+    }
+    if (bg.feature) {
+      const marker = `[предыстория:${bg.id}]`;
+      setFeaturesAndTraits((prev) =>
+        prev.includes(marker)
+          ? prev
+          : [prev.trim(), `${marker} ${bg.feature}${bg.description ? `\n${bg.description}` : ""}`]
+              .filter(Boolean)
+              .join("\n\n"),
+      );
+    }
   }
 
   function markManual(field: string) {
@@ -555,6 +655,11 @@ export default function MobileCharacterSheet(props: Props) {
               if (pendingConfirm.kind === "race") setRace(pendingConfirm.name);
               else setCharClass(pendingConfirm.name);
               applyBonusPatch(pendingConfirm.patch);
+              syncAutoFeatures(
+                pendingConfirm.kind === "class" ? pendingConfirm.name : charClass,
+                subclass,
+                level,
+              );
               setPendingConfirm(null);
             }}
             onNameOnly={() => {
@@ -562,6 +667,7 @@ export default function MobileCharacterSheet(props: Props) {
               else {
                 setCharClass(pendingConfirm.name);
                 setHitDice(hitDieForClass(pendingConfirm.name));
+                syncAutoFeatures(pendingConfirm.name, subclass, level);
               }
               setPendingConfirm(null);
             }}
@@ -621,11 +727,41 @@ export default function MobileCharacterSheet(props: Props) {
               )}
             </div>
             <div>
-              <label className={labelClass}>Предыстория</label>
               {canEdit ? (
-                <input value={background} onChange={(e) => setBackground(e.target.value)} className={inputClass} />
+                <CatalogSelect
+                  label="Подкласс / архетип"
+                  options={subclassOptions}
+                  value={subclass}
+                  onSelect={handleSubclassSelect}
+                  allowCustom
+                  placeholder="Выберите подкласс…"
+                  inputClass={inputClass}
+                  labelClass={labelClass}
+                />
               ) : (
-                <div className="font-bold">{background}</div>
+                <div>
+                  <label className={labelClass}>Подкласс / архетип</label>
+                  <div className="font-bold">{subclass || "-"}</div>
+                </div>
+              )}
+            </div>
+            <div>
+              {canEdit ? (
+                <CatalogSelect
+                  label="Предыстория"
+                  options={backgroundOptions}
+                  value={background}
+                  onSelect={handleBackgroundSelect}
+                  allowCustom
+                  placeholder="Выберите предысторию…"
+                  inputClass={inputClass}
+                  labelClass={labelClass}
+                />
+              ) : (
+                <div>
+                  <label className={labelClass}>Предыстория</label>
+                  <div className="font-bold">{background || "-"}</div>
+                </div>
               )}
             </div>
             <div>
@@ -1478,6 +1614,29 @@ export default function MobileCharacterSheet(props: Props) {
             )}
           </Section>
         ))}
+
+        {availableFeatures.length > 0 && (
+          <Section title={`Умения по уровням (${availableFeatures.length})`} defaultOpen={false}>
+            <div className="space-y-2">
+              {availableFeatures.map((feature) => (
+                <div key={feature.id} className="rounded-lg border border-slate-700/70 bg-slate-900/50 p-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-semibold text-amber-200">{feature.name}</span>
+                    <span className="text-[11px] text-slate-500">ур. {feature.level}</span>
+                  </div>
+                  {feature.description && (
+                    <p className="mt-1 text-xs text-slate-400 whitespace-pre-wrap">{feature.description}</p>
+                  )}
+                  {feature.effectStat && (
+                    <p className="mt-1 text-[11px] text-emerald-300">
+                      Автоэффект: {feature.effectValue >= 0 ? "+" : ""}{feature.effectValue} {feature.effectStat}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Section>
+        )}
 
         <Link
           href="/guide"

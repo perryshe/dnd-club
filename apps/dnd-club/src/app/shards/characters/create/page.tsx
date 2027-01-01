@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import CreateCharacterForm from "./form"
-import { getCatalogAbilities, getCatalogClasses, getCatalogItems, getCatalogRaces, getCatalogSpells } from "@/lib/catalog"
+import { getCatalogAbilities, getCatalogClasses, getCatalogExtras, getCatalogItems, getCatalogRaces, getCatalogSpells } from "@/lib/catalog"
 
 export default async function CreateCharacterPage() {
   const session = await auth()
@@ -17,6 +17,7 @@ export default async function CreateCharacterPage() {
     getCatalogRaces(),
     getCatalogClasses(),
   ])
+  const extras = await getCatalogExtras()
 
   return (
     <div className="min-h-screen bg-slate-900 text-white">
@@ -40,6 +41,7 @@ export default async function CreateCharacterPage() {
             catalogAbilities={catalogAbilities}
             catalogRaces={catalogRaces}
             catalogClasses={catalogClasses}
+            {...extras}
           />
         </div>
       </main>

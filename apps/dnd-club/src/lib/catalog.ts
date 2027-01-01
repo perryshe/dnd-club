@@ -2,6 +2,9 @@ import { prisma } from "@/lib/prisma"
 import { STANDARD_ITEMS } from "@/lib/dnd-items"
 import { STANDARD_SPELLS } from "@/lib/dnd-spells"
 import { STANDARD_RACES, STANDARD_CLASSES } from "@/lib/dnd-races-classes"
+import { STANDARD_BACKGROUNDS } from "@/lib/dnd-backgrounds"
+import { STANDARD_SUBCLASSES } from "@/lib/dnd-subclasses"
+import { STANDARD_FEATURES } from "@/lib/dnd-features"
 import {
   DEFAULT_ITEM_CATEGORY,
   type CatalogItem,
@@ -9,6 +12,9 @@ import {
   type CatalogAbility,
   type CatalogRace,
   type CatalogClass,
+  type CatalogBackground,
+  type CatalogSubclass,
+  type CatalogFeature,
 } from "@/lib/catalog-types"
 
 /**
@@ -376,4 +382,127 @@ export async function getCatalogClasses(): Promise<CatalogClass[]> {
     console.error("Не удалось загрузить каталог классов, использую стандартный", error)
     return staticClasses()
   }
+}
+
+function staticBackgrounds(): CatalogBackground[] {
+  return STANDARD_BACKGROUNDS.map((bg, index) => ({ id: `default-bg-${index}`, ...bg, updatedAt: "" }))
+}
+
+function staticSubclasses(): CatalogSubclass[] {
+  return STANDARD_SUBCLASSES.map((s, index) => ({ id: `default-subclass-${index}`, ...s, updatedAt: "" }))
+}
+
+function staticFeatures(): CatalogFeature[] {
+  return STANDARD_FEATURES.map((f, index) => ({ id: `default-feature-${index}`, ...f, updatedAt: "" }))
+}
+
+/** Дозаполняет стандартные предыстории, подклассы и фичи, не перезаписывая правки суперадмина. */
+let ensureExtrasPromise: Promise<void> | null = null
+
+async function ensureStandardExtras(): Promise<void> {
+  if (!ensureExtrasPromise) {
+    ensureExtrasPromise = (async () => {
+      const [bgNames, subRows, featureRows] = await Promise.all([
+        prisma.catalogBackground.findMany({ select: { name: true } }),
+        prisma.catalogSubclass.findMany({ select: { className: true, name: true } }),
+        prisma.catalogFeature.findMany({ select: { className: true, subclass: true, name: true } }),
+      ])
+      const knownBg = new Set(bgNames.map((r) => r.name))
+      const missingBg = STANDARD_BACKGROUNDS.filter((bg) => !knownBg.has(bg.name))
+      if (missingBg.length > 0) {
+        await prisma.catalogBackground.createMany({ data: missingBg, skipDuplicates: true })
+      }
+      const knownSub = new Set(subRows.map((r) => `${r.className}::${r.name}`))
+      const missingSub = STANDARD_SUBCLASSES.filter((s) => !knownSub.has(`${s.className}::${s.name}`))
+      if (missingSub.length > 0) {
+        await prisma.catalogSubclass.createMany({ data: missingSub, skipDuplicates: true })
+      }
+      const knownFeature = new Set(featureRows.map((r) => `${r.className}::${r.subclass}::${r.name}`))
+      const missingFeatures = STANDARD_FEATURES.filter((f) => !knownFeature.has(`${f.className}::${f.subclass}::${f.name}`))
+      if (missingFeatures.length > 0) {
+        await prisma.catalogFeature.createMany({ data: missingFeatures, skipDuplicates: true })
+      }
+    })().catch((error) => {
+      ensureExtrasPromise = null
+      throw error
+    })
+  }
+  return ensureExtrasPromise
+}
+
+/** Каталог историй персонажей. */
+export async function getCatalogBackgrounds(): Promise<CatalogBackground[]> {
+  try {
+    await ensureStandardExtras()
+    const rows = await prisma.catalogBackground.findMany({ orderBy: { name: "asc" } })
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      skillOptions: normalizeStringArray(row.skillOptions),
+      startingEquipment: normalizeKit(row.startingEquipment),
+      feature: row.feature,
+      description: row.description,
+      updatedAt: row.updatedAt.toISOString(),
+    }))
+  } catch (error) {
+    console.error("Не удалось загрузить каталог историй, использую стандартный", error)
+    return staticBackgrounds()
+  }
+}
+
+/** Каталог подклассов. При недоступности БД отдаёт стандартный список. */
+export async function getCatalogSubclasses(): Promise<CatalogSubclass[]> {
+  try {
+    await ensureStandardExtras()
+    const rows = await prisma.catalogSubclass.findMany({ orderBy: [{ className: "asc" }, { name: "asc" }] })
+    return rows.map((row) => ({
+      id: row.id,
+      className: row.className,
+      name: row.name,
+      chosenLevel: Number(row.chosenLevel) || 3,
+      description: row.description,
+      updatedAt: row.updatedAt.toISOString(),
+    }))
+  } catch (error) {
+    console.error("Не удалось загрузить каталог подклассов, использую стандартный", error)
+    return staticSubclasses()
+  }
+}
+
+/** Каталог фич по уровням. При недоступности БД отдаёт стандартный список. */
+export async function getCatalogFeatures(): Promise<CatalogFeature[]> {
+  try {
+    await ensureStandardExtras()
+    const rows = await prisma.catalogFeature.findMany({
+      orderBy: [{ className: "asc" }, { level: "asc" }, { name: "asc" }],
+    })
+    return rows.map((row) => ({
+      id: row.id,
+      className: row.className,
+      subclass: row.subclass,
+      name: row.name,
+      level: Number(row.level) || 1,
+      description: row.description,
+      effectStat: row.effectStat,
+      effectValue: Number(row.effectValue) || 0,
+      updatedAt: row.updatedAt.toISOString(),
+    }))
+  } catch (error) {
+    console.error("Не удалось загрузить каталог фич, использую стандартный", error)
+    return staticFeatures()
+  }
+}
+
+/** Предыстории, подклассы и фичи по уровням одним вызовом для страниц и форм. */
+export async function getCatalogExtras(): Promise<{
+  backgrounds: CatalogBackground[]
+  subclasses: CatalogSubclass[]
+  features: CatalogFeature[]
+}> {
+  const [backgrounds, subclasses, features] = await Promise.all([
+    getCatalogBackgrounds(),
+    getCatalogSubclasses(),
+    getCatalogFeatures(),
+  ])
+  return { backgrounds, subclasses, features }
 }

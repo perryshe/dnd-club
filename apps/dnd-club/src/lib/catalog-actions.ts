@@ -3,7 +3,13 @@
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
-import { DEFAULT_ITEM_CATEGORY, type CatalogClass } from "@/lib/catalog-types"
+import {
+  DEFAULT_ITEM_CATEGORY,
+  type CatalogBackground,
+  type CatalogClass,
+  type CatalogFeature,
+  type CatalogSubclass,
+} from "@/lib/catalog-types"
 import { SKILL_KEYS } from "@/lib/character-utils"
 
 async function requireSAdmin() {
@@ -349,6 +355,126 @@ export async function deleteCatalogClass(id: string) {
   await requireSAdmin()
   try {
     await prisma.catalogClass.delete({ where: { id } })
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+}
+
+/** Создаёт или обновляет предыстории каталога. */
+export async function saveCatalogBackground(formData: FormData): Promise<{ id: string; name: string }> {
+  await requireSAdmin()
+  const id = readString(formData, "id", 64)
+  const name = readString(formData, "name", 120)
+  if (!name) throw new Error("Укажите название предыстории")
+
+  const skillOptions = sanitizeSkillOptions(parseJson(readString(formData, "skillOptions", 1000), []))
+  const startingEquipment = sanitizeStartingEquipment(parseJson(readString(formData, "startingEquipment", 6000), []))
+  const feature = readString(formData, "feature", 200)
+  const description = readString(formData, "description", 2000)
+  const data: Omit<CatalogBackground, "id" | "updatedAt"> = {
+    name, skillOptions, startingEquipment, feature, description,
+  }
+  let saved: { id: string; name: string }
+  try {
+    if (id) {
+      saved = await prisma.catalogBackground.update({ where: { id }, data, select: { id: true, name: true } })
+    } else {
+      saved = await prisma.catalogBackground.create({ data, select: { id: true, name: true } })
+    }
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+  return saved
+}
+
+/** Удаляет предыстории каталога. */
+export async function deleteCatalogBackground(id: string) {
+  await requireSAdmin()
+  try {
+    await prisma.catalogBackground.delete({ where: { id } })
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+}
+
+/** Создаёт или обновляет подкласс каталога. */
+export async function saveCatalogSubclass(formData: FormData): Promise<{ id: string; name: string }> {
+  await requireSAdmin()
+  const id = readString(formData, "id", 64)
+  const className = readString(formData, "className", 120)
+  const name = readString(formData, "name", 120)
+  if (!className || !name) throw new Error("Укажите класс и название подкласса")
+
+  const chosenLevel = Math.round(clampNumber(formData.get("chosenLevel"), 1, 20))
+  const description = readString(formData, "description", 2000)
+  const data: Omit<CatalogSubclass, "id" | "updatedAt"> = { className, name, chosenLevel, description }
+  let saved: { id: string; name: string }
+  try {
+    if (id) {
+      saved = await prisma.catalogSubclass.update({ where: { id }, data, select: { id: true, name: true } })
+    } else {
+      saved = await prisma.catalogSubclass.create({ data, select: { id: true, name: true } })
+    }
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+  return saved
+}
+
+/** Удаляет подкласс каталога. */
+export async function deleteCatalogSubclass(id: string) {
+  await requireSAdmin()
+  try {
+    await prisma.catalogSubclass.delete({ where: { id } })
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+}
+
+const ALLOWED_FEATURE_STATS = new Set<string>(["", ...Array.from(ALLOWED_EFFECT_STATS)])
+
+/** Создаёт или обновляет умение по уровням. */
+export async function saveCatalogFeature(formData: FormData): Promise<{ id: string; name: string }> {
+  await requireSAdmin()
+  const id = readString(formData, "id", 64)
+  const className = readString(formData, "className", 120)
+  const subclass = readString(formData, "subclass", 120)
+  const name = readString(formData, "name", 120)
+  if (!name) throw new Error("Укажите название умения")
+
+  const level = Math.round(clampNumber(formData.get("level"), 1, 20))
+  const description = readString(formData, "description", 2000)
+  const effectStatRaw = readString(formData, "effectStat", 40)
+  const effectStat = ALLOWED_FEATURE_STATS.has(effectStatRaw) ? effectStatRaw : ""
+  const effectValue = Math.round(clampNumber(formData.get("effectValue"), -999, 999))
+  const data: Omit<CatalogFeature, "id" | "updatedAt"> = {
+    className, subclass, name, level, description,
+    effectStat, effectValue: effectStat ? effectValue : 0,
+  }
+  let saved: { id: string; name: string }
+  try {
+    if (id) {
+      saved = await prisma.catalogFeature.update({ where: { id }, data, select: { id: true, name: true } })
+    } else {
+      saved = await prisma.catalogFeature.create({ data, select: { id: true, name: true } })
+    }
+  } catch (error) {
+    describeError(error)
+  }
+  revalidateCatalog()
+  return saved
+}
+
+/** Удаляет умение по уровням. */
+export async function deleteCatalogFeature(id: string) {
+  await requireSAdmin()
+  try {
+    await prisma.catalogFeature.delete({ where: { id } })
   } catch (error) {
     describeError(error)
   }

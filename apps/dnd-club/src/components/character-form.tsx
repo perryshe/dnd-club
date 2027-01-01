@@ -4,11 +4,23 @@ import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createCharacter, updateCharacter } from "@/lib/character-actions"
 import { abilityModifier } from "@/lib/character-utils"
-import { generateBaseCharacter, findCatalogEntry } from "@/lib/character-generator"
+import { generateBaseCharacter, findCatalogEntry, type GenerationMode } from "@/lib/character-generator"
 import { STANDARD_RACES, STANDARD_CLASSES } from "@/lib/dnd-races-classes"
+import { getBackgrounds } from "@/lib/dnd-backgrounds"
+import { getSubclasses } from "@/lib/dnd-subclasses"
+import { getFeatures, mergeAutoFeatures, normalizeClassName } from "@/lib/dnd-features"
 import { normalizeRaceBonuses, deriveCharacterSnapshot } from "@/lib/character-derivation"
 import { classSelectionPatch, raceSelectionPatch, type CatalogBonusPatch } from "@/lib/catalog-bonuses"
-import { raceBonusLabel, classBonusLabel, type CatalogRace, type CatalogClass } from "@/lib/catalog-types"
+import { proficiencyBonusForLevel, spellSlotsForClassLevel } from "@/lib/dnd-progression"
+import {
+  raceBonusLabel,
+  classBonusLabel,
+  type CatalogBackground,
+  type CatalogClass,
+  type CatalogFeature,
+  type CatalogRace,
+  type CatalogSubclass,
+} from "@/lib/catalog-types"
 import CatalogSelect from "@/components/catalog-select"
 import BonusApplyConfirm from "@/components/bonus-apply-confirm"
 import NumberField from "@/components/number-field"
@@ -24,7 +36,6 @@ import {
   normalizeSpellEntries,
   type SpellEntry,
 } from "@/lib/dnd-spells"
-import { proficiencyBonusForLevel } from "@/lib/dnd-progression"
 
 const ABILITIES = [
   { label: "СИЛ", name: "str" },
@@ -69,6 +80,34 @@ function parseSheet(sheet: Record<string, any>, field: string, def: any = {}) {
   return sheet?.[field] ?? def
 }
 
+const POINT_BUY_COST: Record<number, number> = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
+const POINT_BUY_BUDGET = 27
+type FormGenMode = GenerationMode | "pointbuy-manual"
+
+function pointBuyTotal(scores: Record<string, number>): number {
+  return ABILITIES.reduce((sum, a) => sum + (POINT_BUY_COST[scores[a.name]] ?? 0), 0)
+}
+
+function buildBackgroundItems(
+  kit: { name: string; qty: number }[],
+  catalog: CatalogItem[],
+): InventoryItem[] {
+  return normalizeInventory(
+    kit.map((entry) => {
+      const match = catalog.find(
+        (item) => item.name.toLowerCase().trim() === entry.name.toLowerCase().trim(),
+      )
+      return {
+        name: entry.name,
+        qty: entry.qty,
+        note: match?.description ?? "",
+        weight: match?.weight ?? 0,
+        equipped: false,
+      }
+    }),
+  )
+}
+
 type Props = {
   slug: string
   character?: any
@@ -80,6 +119,9 @@ type Props = {
   catalogAbilities?: CatalogAbility[]
   catalogRaces?: CatalogRace[]
   catalogClasses?: CatalogClass[]
+  catalogBackgrounds?: CatalogBackground[]
+  catalogSubclasses?: CatalogSubclass[]
+  catalogFeatures?: CatalogFeature[]
 }
 
 export default function CharacterForm({
@@ -93,6 +135,9 @@ export default function CharacterForm({
   catalogAbilities = [],
   catalogRaces = [],
   catalogClasses = [],
+  catalogBackgrounds = [],
+  catalogSubclasses = [],
+  catalogFeatures = [],
 }: Props) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
@@ -103,6 +148,9 @@ export default function CharacterForm({
 
   const races = catalogRaces.length ? catalogRaces : STANDARD_RACES.map((r, i) => ({ id: `static-race-${i}`, ...r }))
   const classes = catalogClasses.length ? catalogClasses : STANDARD_CLASSES.map((c, i) => ({ id: `static-class-${i}`, ...c }))
+  const backgrounds = catalogBackgrounds.length ? catalogBackgrounds : getBackgrounds()
+  const subclasses = catalogSubclasses.length ? catalogSubclasses : getSubclasses()
+  const features = catalogFeatures.length ? catalogFeatures : getFeatures()
   const raceOptions = races.map((r) => ({
     name: r.name,
     summary: raceBonusLabel(r.abilityBonuses) || `${r.speed} фт`,
@@ -112,6 +160,11 @@ export default function CharacterForm({
     name: c.name,
     summary: classBonusLabel(c),
     description: c.description,
+  }))
+  const backgroundOptions = backgrounds.map((b) => ({
+    name: b.name,
+    summary: b.skillOptions.map((k) => k).join(", ") || "Предыстория",
+    description: `${b.feature}${b.description ? ` · ${b.description}` : ""}`,
   }))
 
   const [abilityScores, setAbilityScores] = useState<Record<string, number>>({
@@ -182,6 +235,46 @@ export default function CharacterForm({
     changes: string[]
   } | null>(null)
   const [selectReset, setSelectReset] = useState(0)
+  const [genMode, setGenMode] = useState<FormGenMode>("4d6")
+  const [backgroundName, setBackgroundName] = useState(character?.background ?? "")
+  const [subclass, setSubclass] = useState((sheet.subclass as string) || "")
+  const [featuresAndTraits, setFeaturesAndTraits] = useState<string>(
+    () => String(parseSheet(sheet, "featuresAndTraits", "") ?? ""),
+  )
+  const [levelUpHpMode, setLevelUpHpMode] = useState<"average" | "roll">("average")
+  const [pointBuy, setPointBuy] = useState<Record<string, number>>(() =>
+    Object.fromEntries(
+      ABILITIES.map((a) => [a.name, Math.max(8, Math.min(15, abilityScores[a.name] ?? 8))]),
+    ),
+  )
+
+  const subclassOptions = subclasses
+    .filter((s) => !className || normalizeClassName(s.className) === normalizeClassName(className))
+    .map((s) => ({
+      name: s.name,
+      summary: `${s.className} · ур. ${s.chosenLevel}`,
+      description: s.description,
+    }))
+  const spellSlots = spellSlotsForClassLevel(className, level)
+  const pointBuySpent = pointBuyTotal(pointBuy)
+
+  function syncAutoFeatures(
+    nextClass: string,
+    nextSubclass: string,
+    nextLevel: number,
+  ): string[] {
+    const merged = mergeAutoFeatures(
+      nextClass,
+      nextSubclass,
+      nextLevel,
+      features,
+      featuresAndTraits,
+      characterAbilities,
+    )
+    if (merged.text !== featuresAndTraits) setFeaturesAndTraits(merged.text)
+    if (merged.abilities.length !== characterAbilities.length) setCharacterAbilities(merged.abilities)
+    return merged.added.map((f) => f.name)
+  }
 
   function markManual(field: string) {
     setManualFields((prev) => (prev.has(field) ? prev : new Set(prev).add(field)))
@@ -257,7 +350,21 @@ export default function CharacterForm({
     } else {
       setClassName(cls.name)
       applyBonusPatch(patch)
-      setNotice(`Бонусы класса «${cls.name}» применены автоматически: ${changes.join("; ")}.`)
+      const added = syncAutoFeatures(cls.name, subclass, level)
+      setNotice(
+        `Бонусы класса «${cls.name}» применены автоматически: ${changes.join("; ")}.` +
+          (added.length ? ` Умения: ${added.join(", ")}.` : ""),
+      )
+    }
+  }
+
+  function handleSubclassSelect(name: string) {
+    setSubclass(name)
+    const added = mergeAutoFeatures(className, name, level, features, featuresAndTraits, characterAbilities)
+    setFeaturesAndTraits(added.text)
+    if (added.abilities.length !== characterAbilities.length) setCharacterAbilities(added.abilities)
+    if (added.added.length) {
+      setNotice(`Подкласс «${name}»: добавлены умения ${added.added.map((f) => f.name).join(", ")}.`)
     }
   }
 
@@ -303,10 +410,17 @@ export default function CharacterForm({
   }
 
   function handleGenerate() {
-    const generated = generateBaseCharacter(className, raceName, level, { races, classes })
+    const generateMode: GenerationMode = genMode === "pointbuy-manual" ? "pointbuy" : genMode
+    const generated = generateBaseCharacter(className, raceName, level, { races, classes, mode: generateMode })
 
     setRaceBonuses(normalizeRaceBonuses(generated.raceBonuses))
-    setAbilityScores(generated.stats as Record<string, number>)
+    const generatedStats = generated.stats as Record<string, number>
+    setAbilityScores(generatedStats)
+    setPointBuy(
+      Object.fromEntries(
+        ABILITIES.map((a) => [a.name, Math.max(8, Math.min(15, generatedStats[a.name] ?? 8))]),
+      ),
+    )
     setSavingThrows(generated.savingThrows as Record<string, boolean>)
     setSkillProfs(generated.skills)
     setAttacks(generated.attacks)
@@ -335,9 +449,31 @@ export default function CharacterForm({
     markManual("hp")
     markManual("spell")
     setError("")
+    const added = syncAutoFeatures(className, subclass, generated.level)
+    const modeLabel = generateMode === "standard" ? "standard array" : generateMode === "pointbuy" ? "point buy" : "4d6"
     setNotice(
-      `Сгенерирован базовый герой: характеристики 4d6, стартовый набор и ${generated.gold} зм по правилам 5e.`
+      `Сгенерирован базовый герой (${modeLabel}): характеристики под класс, навыки под основные характеристики, стартовый набор и ${generated.gold} зм.` +
+        (added.length ? ` Умения: ${added.join(", ")}.` : ""),
     )
+  }
+
+  function updatePointBuy(name: string, next: number) {
+    const clamped = Math.max(8, Math.min(15, next))
+    const current = pointBuy[name] ?? 8
+    const delta = (POINT_BUY_COST[clamped] ?? 0) - (POINT_BUY_COST[current] ?? 0)
+    if (pointBuySpent + delta > POINT_BUY_BUDGET) return
+    setPointBuy((prev) => ({ ...prev, [name]: clamped }))
+  }
+
+  function applyPointBuy() {
+    if (pointBuySpent > POINT_BUY_BUDGET) {
+      setError(`Потрачено ${pointBuySpent} очков из ${POINT_BUY_BUDGET}`)
+      return
+    }
+    setAbilityScores((prev) => ({ ...prev, ...pointBuy }))
+    markManual("stats")
+    setError("")
+    setNotice(`Point buy применён: потрачено ${pointBuySpent} из ${POINT_BUY_BUDGET} очков (расовые бонусы добавляются поверх).`)
   }
 
   function addAttack() {
@@ -352,6 +488,70 @@ export default function CharacterForm({
 
   function removeAttack(i: number) {
     setAttacks(attacks.filter((_, idx) => idx !== i))
+  }
+
+  function handleBackgroundSelect(name: string) {
+    setBackgroundName(name)
+    const bg = backgrounds.find((b) => b.name.toLowerCase() === name.toLowerCase())
+    if (!bg) return
+    const changes: string[] = []
+    if (bg.skillOptions.length > 0) {
+      setSkillProfs((prev) => {
+        const next = { ...prev }
+        for (const s of bg.skillOptions) next[s] = true
+        return next
+      })
+      markManual("skills")
+      changes.push(`навыки: ${bg.skillOptions.join(", ")}`)
+    }
+    if (bg.startingEquipment.length > 0) {
+      setInventory((prev) => {
+        const existing = new Set(prev.map((i) => i.name.toLowerCase().trim()))
+        const added = buildBackgroundItems(bg.startingEquipment, catalogItems).filter(
+          (i) => !existing.has(i.name.toLowerCase().trim()),
+        )
+        return added.length ? normalizeInventory([...prev, ...added]) : prev
+      })
+      markManual("inventory")
+      changes.push(`снаряжение: ${bg.startingEquipment.map((e) => e.name).join(", ")}`)
+    }
+    if (bg.feature) {
+      const marker = `[предыстория:${bg.id}]`
+      setFeaturesAndTraits((prev) => {
+        if (prev.includes(marker)) return prev
+        const block = `${marker} ${bg.feature}${bg.description ? `\n${bg.description}` : ""}`
+        return [prev.trim(), block].filter(Boolean).join("\n\n")
+      })
+      changes.push(`черта: ${bg.feature}`)
+    }
+    setNotice(`Предыстория «${bg.name}»: ${changes.join("; ") || "выбрана"}.`)
+  }
+
+  function handleLevelUp() {
+    if (level >= 20) return
+    const nextLevel = level + 1
+    const die = Math.max(4, Math.min(20, Number(hitDice.replace(/[^0-9]/g, "")) || 8))
+    const conMod = abilityModifier((abilityScores.con || 10) + (Number(raceBonuses.con) || 0))
+    const hpRoll = levelUpHpMode === "roll" ? Math.floor(Math.random() * die) + 1 : Math.floor(die / 2) + 1
+    const hpGain = Math.max(1, hpRoll + conMod)
+    setLevel(nextLevel)
+    setHitDiceTotal(nextLevel)
+    setMaxHp((prev) => prev + hpGain)
+    setHp((prev) => prev + hpGain)
+    const nextPb = proficiencyBonusForLevel(nextLevel)
+    setProficiencyBonus(nextPb)
+    markManual("hp")
+    markManual("hitDice")
+    const added = syncAutoFeatures(className, subclass, nextLevel)
+    const slots = spellSlotsForClassLevel(className, nextLevel)
+    const slotText = slots.some((v) => v > 0)
+      ? ` Ячейки заклинаний: ${slots.map((n, i) => (n ? `${n}×ур.${i + 1}` : "")).filter(Boolean).join(", ")}.`
+      : ""
+    setNotice(
+      `Уровень ${nextLevel}: +${hpGain} макс. HP (${levelUpHpMode === "roll" ? `d${die}` : "среднее"} + Сл), БМ ${nextPb}.` +
+        (added.length ? ` Новые умения: ${added.join(", ")}.` : "") +
+        slotText,
+    )
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -375,6 +575,10 @@ export default function CharacterForm({
     formData.set("raceBonuses", JSON.stringify(raceBonuses))
     formData.set("race", raceName)
     formData.set("class", className)
+    formData.set("subclass", subclass)
+    if (Array.isArray(sheet.spellSlotUses)) {
+      formData.set("spellSlotUses", JSON.stringify(sheet.spellSlotUses))
+    }
 
     // Поддерживаем старый формат sheet.spells для совместимости отображения.
     const spells: Record<string, string[]> = {}
@@ -444,21 +648,86 @@ export default function CharacterForm({
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-amber-200">Быстрый старт по правилам D&amp;D 5e</p>
             <p className="mt-1 text-xs text-slate-400">
-              Выберите расу и класс из каталога — их бонусы применятся автоматически (ручные
-              правки не перетираются без подтверждения). Кнопка сгенерирует характеристики 4d6,
-              хиты, КД, спасброски, навыки, стартовый набор и золото.
+              Выберите расу, класс, подкласс и предысторию из каталога — бонусы, умения по уровням,
+              навыки и стартовое снаряжение применятся автоматически (ручные правки не перетираются
+              без подтверждения). Кнопка сгенерирует характеристики, хиты, КД, спасброски, навыки,
+              стартовый набор и золото.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleGenerate}
-            className="shrink-0 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-500"
-          >
-            🎲 Сгенерировать базового
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={genMode}
+              onChange={(e) => setGenMode(e.target.value as FormGenMode)}
+              className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-xs text-slate-200"
+              aria-label="Режим генерации характеристик"
+            >
+              <option value="4d6">4d6 (drop lowest)</option>
+              <option value="standard">Standard Array</option>
+              <option value="pointbuy">Point Buy (авто)</option>
+              <option value="pointbuy-manual">Point Buy (вручную, 27 очков)</option>
+            </select>
+            <button
+              type="button"
+              onClick={handleGenerate}
+              className="shrink-0 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-500"
+            >
+              🎲 Сгенерировать
+            </button>
+          </div>
         </div>
         {notice && <p className="mt-2 text-xs text-green-400">{notice}</p>}
       </div>
+      {genMode === "pointbuy-manual" && (
+        <div className="rounded-xl border border-emerald-700/50 bg-emerald-950/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-emerald-200">Point Buy: ручная раскладка (27 очков)</p>
+              <p className="text-xs text-slate-400">Базовые показатели 8–15; расовые бонусы добавляются отдельным слоем поверх.</p>
+            </div>
+            <span className={"text-sm font-bold " + (pointBuySpent <= POINT_BUY_BUDGET ? "text-emerald-300" : "text-red-400")}>
+              Очки: {pointBuySpent} / {POINT_BUY_BUDGET}
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {ABILITIES.map((a) => {
+              const score = pointBuy[a.name] ?? 8
+              const cost = POINT_BUY_COST[score] ?? 0
+              return (
+                <div key={a.name} className="rounded-lg border border-slate-700 bg-slate-900/60 p-2 text-center">
+                  <div className="text-xs text-slate-400">{a.label}</div>
+                  <div className="flex items-center justify-center gap-2 mt-1">
+                    <button
+                      type="button"
+                      onClick={() => updatePointBuy(a.name, score - 1)}
+                      disabled={score <= 8}
+                      className="h-6 w-6 rounded bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-30"
+                    >
+                      −
+                    </button>
+                    <span className="w-6 text-lg font-bold text-white">{score}</span>
+                    <button
+                      type="button"
+                      onClick={() => updatePointBuy(a.name, score + 1)}
+                      disabled={score >= 15}
+                      className="h-6 w-6 rounded bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-30"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <div className="text-[11px] text-emerald-300/80">{cost} очк. · итог {score + (Number(raceBonuses[a.name]) || 0)}</div>
+                </div>
+              )
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={applyPointBuy}
+            className="mt-3 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+          >
+            Применить к характеристикам
+          </button>
+        </div>
+      )}
       {pendingConfirm && (
         <BonusApplyConfirm
           title={`Применить бонусы «${pendingConfirm.name}»?`}
@@ -467,8 +736,16 @@ export default function CharacterForm({
             if (pendingConfirm.kind === "race") setRaceName(pendingConfirm.name)
             else setClassName(pendingConfirm.name)
             applyBonusPatch(pendingConfirm.patch)
+            const added = syncAutoFeatures(
+              pendingConfirm.kind === "class" ? pendingConfirm.name : className,
+              subclass,
+              level,
+            )
             setPendingConfirm(null)
-            setNotice(`Бонусы «${pendingConfirm.name}» применены.`)
+            setNotice(
+              `Бонусы «${pendingConfirm.name}» применены.` +
+                (added.length ? ` Умения: ${added.join(", ")}.` : ""),
+            )
           }}
           onNameOnly={() => {
             if (pendingConfirm.kind === "race") setRaceName(pendingConfirm.name)
@@ -516,12 +793,48 @@ export default function CharacterForm({
             <input name="class" type="hidden" value={className} />
           </div>
           <div>
-            <label className={labelClass}>Уровень</label>
+            <CatalogSelect
+              label="Подкласс / архетип"
+              options={subclassOptions}
+              value={subclass}
+              onSelect={handleSubclassSelect}
+              placeholder="Выберите подкласс из каталога…"
+              allowCustom
+              inputClass={inputClass}
+              labelClass={labelClass}
+            />
+            <input name="subclass" type="hidden" value={subclass} />
+          </div>
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className={labelClass}>Уровень</label>
+              <div className="flex items-center gap-1">
+                <select
+                  value={levelUpHpMode}
+                  onChange={(e) => setLevelUpHpMode(e.target.value as "average" | "roll")}
+                  aria-label="Способ расчёта HP при повышении уровня"
+                  className="rounded bg-slate-800 border border-slate-700 px-1 py-0.5 text-[10px] text-slate-300"
+                >
+                  <option value="average">среднее</option>
+                  <option value="roll">бросок</option>
+                </select>
+                <button type="button" onClick={handleLevelUp} className="text-[11px] text-amber-400 hover:text-amber-200">+ уровень</button>
+              </div>
+            </div>
             <NumberField name="level" min={1} max={20} value={level} onValueChange={setLevel} className={inputClass} />
           </div>
           <div>
-            <label className={labelClass}>Архетип / Предыстория</label>
-            <input name="background" defaultValue={character?.background ?? ""} className={inputClass} placeholder="Послушник, Преступник..." />
+            <CatalogSelect
+              label="Предыстория"
+              options={backgroundOptions}
+              value={backgroundName}
+              onSelect={handleBackgroundSelect}
+              placeholder="Выберите предысторию из каталога…"
+              allowCustom
+              inputClass={inputClass}
+              labelClass={labelClass}
+            />
+            <input name="background" type="hidden" value={backgroundName} />
           </div>
           <div>
             <label className={labelClass}>Мировоззрение</label>
@@ -776,9 +1089,19 @@ export default function CharacterForm({
       </div>
 
       <div className={sectionClass}>
-        <h2 className="text-lg font-bold mb-4 text-amber-400">Особенности и черты</h2>
-        <textarea name="featuresAndTraits" rows={4} defaultValue={parseSheet(sheet, "featuresAndTraits", "")}
-          className="w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none resize-none" />
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+          <h2 className="text-lg font-bold text-amber-400">Особенности и черты</h2>
+          <span className="text-xs text-slate-500">
+            Умения класса и подкласса добавляются автоматически при выборе и повышении уровня (без дубликатов)
+          </span>
+        </div>
+        <textarea
+          name="featuresAndTraits"
+          rows={6}
+          value={featuresAndTraits}
+          onChange={(e) => setFeaturesAndTraits(e.target.value)}
+          className="w-full px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:border-amber-400 outline-none resize-y"
+        />
       </div>
 
       <div className={sectionClass}>
@@ -809,6 +1132,12 @@ export default function CharacterForm({
 
       <div className={sectionClass}>
         <h2 className="text-lg font-bold mb-4 text-amber-400">Магия</h2>
+        {spellSlots.some((v) => v > 0) && (
+          <p className="mb-3 text-xs text-violet-300">
+            Ячейки заклинаний (ур. {level}): {" "}
+            {spellSlots.map((n, i) => (n ? `${n}×ур.${i + 1}` : "")).filter(Boolean).join(", ")}
+          </p>
+        )}
         <label className="flex items-center gap-2 mb-3 cursor-pointer">
           <input name="spellAuto" type="checkbox" defaultChecked={sheet.spellAuto !== false} className="w-4 h-4 accent-emerald-500" />
           <span className="text-xs text-slate-400">Авто: 8 + PB + мод. х-ки (DC) и мод. х-ки + PB (атака), х-ка по классу</span>

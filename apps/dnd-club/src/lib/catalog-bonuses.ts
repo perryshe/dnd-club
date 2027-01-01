@@ -1,6 +1,6 @@
 import { ABILITY_KEYS, SKILL_LABELS, abilityModifier, formatMod } from "@/lib/character-utils"
 import { ABILITY_SHORT_LABELS } from "@/lib/catalog-types"
-import { buildInventoryFromKit, pickSkillsFromPool } from "@/lib/character-generator"
+import { buildInventoryFromKit, pickSkillsFromPool, type AbilityKey } from "@/lib/character-generator"
 import { normalizeInventory, type InventoryItem } from "@/lib/inventory"
 import { proficiencyBonusForLevel } from "@/lib/dnd-progression"
 import type { CatalogClass, CatalogRace } from "@/lib/catalog-types"
@@ -102,9 +102,16 @@ export function classSelectionPatch(
     changes.push(`Спасброски: ${cls.savingThrows.map((k) => ABILITY_SHORT_LABELS[k] ?? k).join(", ")}`)
   }
   if (cls.skillOptions.length) {
-    patch.skills = pickSkillsFromPool(cls.skillOptions, cls.skillCount)
+    const effectiveStats = Object.fromEntries(
+      ABILITY_KEYS.map((key) => [key, (Number(state.baseStats[key]) || 10) + (Number(state.raceBonuses[key]) || 0)]),
+    )
+    const primary = [
+      ...(cls.spellcastingAbility ? [cls.spellcastingAbility] : []),
+      ...cls.savingThrows,
+    ] as AbilityKey[]
+    patch.skills = pickSkillsFromPool(cls.skillOptions, cls.skillCount, { stats: effectiveStats, primary })
     const chosen = Object.entries(patch.skills).filter(([, v]) => v).map(([k]) => SKILL_LABELS[k] ?? k)
-    changes.push(`Навыки: ${chosen.length ? chosen.join(", ") : "нет"}`)
+    changes.push(`Навыки (под осн. характеристики): ${chosen.length ? chosen.join(", ") : "нет"}`)
   }
   if (cls.startingEquipment.length) {
     patch.inventory = normalizeInventory(buildInventoryFromKit(

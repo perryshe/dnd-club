@@ -1,6 +1,6 @@
 import { STANDARD_ITEMS } from "@/lib/dnd-items"
 import { STANDARD_RACES, STANDARD_CLASSES } from "@/lib/dnd-races-classes"
-import { abilityModifier } from "@/lib/character-utils"
+import { abilityModifier, SKILL_ABILITY } from "@/lib/character-utils"
 import { deriveItemStatsFromNote, type InventoryItem } from "@/lib/inventory"
 import type { CatalogClass, CatalogRace } from "@/lib/catalog-types"
 
@@ -409,9 +409,25 @@ function racialBonuses(race: string): Partial<Record<AbilityKey, number>> {
   return {}
 }
 
-export function pickSkillsFromPool(pool: string[], count: number): Record<string, boolean> {
-  const shuffled = [...pool].sort(() => Math.random() - 0.5)
-  const chosen = new Set(shuffled.slice(0, Math.min(count, shuffled.length)))
+export function pickSkillsFromPool(
+  pool: string[],
+  count: number,
+  opts?: { stats?: Record<string, number>; primary?: AbilityKey[] },
+): Record<string, boolean> {
+  const stats = opts?.stats
+  const primary = opts?.primary ?? []
+  const primaryRank = new Map(primary.map((key, index) => [key, primary.length - index]))
+
+  const scored = [...pool].map((skill) => {
+    const ability = (SKILL_ABILITY[skill] as AbilityKey | undefined) ?? "dex"
+    const mod = stats ? abilityModifier(Number(stats[ability] ?? 10)) : 0
+    const classBias = primaryRank.get(ability) ?? 0
+    // Основные характеристики класса и высокий модификатор дают приоритет; небольшой шум сохраняет вариативность.
+    const score = mod * 3 + classBias * 2 + Math.random() * 1.5
+    return { skill, score }
+  })
+  scored.sort((a, b) => b.score - a.score)
+  const chosen = new Set(scored.slice(0, Math.min(count, scored.length)).map((entry) => entry.skill))
   return Object.fromEntries(ALL_SKILLS.map((skill) => [skill, chosen.has(skill)]))
 }
 
@@ -483,14 +499,45 @@ export function findCatalogEntry<T extends { name: string }>(
   )
 }
 
+export type GenerationMode = "4d6" | "standard" | "pointbuy"
+
 export type CatalogForGeneration = {
   races?: CatalogRace[]
   classes?: CatalogClass[]
+  mode?: GenerationMode
+}
+
+const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const
+
+function pointBuyScores(primary: AbilityKey[]): Record<AbilityKey, number> {
+  // Простая авто-раскладка point buy (27 очков) под приоритеты класса.
+  const costs: Record<number, number> = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
+  const target: Record<AbilityKey, number> = { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 }
+  const order = [...primary]
+  const preset = [15, 15, 14, 12, 10, 8]
+  let points = 27
+  for (let i = 0; i < order.length; i++) {
+    const key = order[i]
+    let want = preset[i] ?? 8
+    while (want > 8 && costs[want] > points) want -= 1
+    target[key] = want
+    points -= costs[want]
+  }
+  // Добиваем оставшиеся очки в приоритетные характеристики.
+  for (const key of order) {
+    while (target[key] < 15 && points >= (costs[target[key] + 1] - costs[target[key]])) {
+      const diff = costs[target[key] + 1] - costs[target[key]]
+      if (points < diff) break
+      target[key] += 1
+      points -= diff
+    }
+  }
+  return target
 }
 
 /**
- * Собирает базового персонажа 5e: характеристики 4d6-худший, расовые бонусы,
- * хиты, КД, спасброски/навыки класса, атаку, стартовый набор и золото по PHB.
+ * Собирает базового персонажа 5e: характеристики (4d6/standard array/point buy),
+ * расовые бонусы, хиты, КД, спасброски/навыки класса, атаку, стартовый набор и золото.
  * Если передан каталог рас/классов, бонусы и стартовый набор берутся из него.
  */
 export function generateBaseCharacter(
@@ -505,12 +552,21 @@ export function generateBaseCharacter(
   const safeLevel = Math.max(1, Math.min(20, Math.floor(level) || 1))
   const proficiencyBonus = 2 + Math.floor((safeLevel - 1) / 4)
 
-  // Шесть бросков, лучшие значения — в приоритетные характеристики класса.
-  const rolls = Array.from({ length: 6 }, () => rollAbilityScore()).sort((a, b) => b - a)
+  // Характеристики: 4d6 drop-lowest / standard array / point buy. Лучшие значения — в приоритетные характеристики класса.
+  const mode = catalog.mode ?? "4d6"
   const stats = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } as Record<AbilityKey, number>
-  profile.primary.forEach((key, index) => {
-    stats[key] = rolls[index] ?? 10
-  })
+  if (mode === "pointbuy") {
+    const bought = pointBuyScores(profile.primary)
+    for (const key of Object.keys(stats) as AbilityKey[]) stats[key] = bought[key]
+  } else {
+    const rolls =
+      mode === "standard"
+        ? [...STANDARD_ARRAY]
+        : Array.from({ length: 6 }, () => rollAbilityScore()).sort((a, b) => b - a)
+    profile.primary.forEach((key, index) => {
+      stats[key] = rolls[index] ?? 10
+    })
+  }
 
   const bonuses = catalogRace && Object.keys(catalogRace.abilityBonuses).length > 0
     ? catalogRace.abilityBonuses
@@ -586,7 +642,7 @@ export function generateBaseCharacter(
     hitDiceTotal: safeLevel,
     gold: rollDice(goldSpec.dice, goldSpec.sides) * goldSpec.multiplier,
     savingThrows,
-    skills: pickSkillsFromPool(skillPool, skillCount),
+    skills: pickSkillsFromPool(skillPool, skillCount, { stats: effective, primary: profile.primary }),
     attacks,
     inventory: buildInventoryFromKit(kit),
     spellcastingAbility,

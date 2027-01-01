@@ -4,15 +4,21 @@ import { useEffect, useRef, useState, type FormEvent } from "react"
 import NumberField from "@/components/number-field"
 import {
   deleteCatalogAbility,
+  deleteCatalogBackground,
   deleteCatalogClass,
+  deleteCatalogFeature,
   deleteCatalogItem,
   deleteCatalogRace,
   deleteCatalogSpell,
+  deleteCatalogSubclass,
   saveCatalogAbility,
+  saveCatalogBackground,
   saveCatalogClass,
+  saveCatalogFeature,
   saveCatalogItem,
   saveCatalogRace,
   saveCatalogSpell,
+  saveCatalogSubclass,
 } from "@/lib/catalog-actions"
 import { SPELL_LEVELS, SPELL_SCHOOLS, spellLevelLabel } from "@/lib/dnd-spells"
 import { formatWeight } from "@/lib/inventory"
@@ -25,14 +31,17 @@ import {
   classBonusLabel,
   raceBonusLabel,
   type CatalogAbility,
+  type CatalogBackground,
   type CatalogClass,
+  type CatalogFeature,
   type CatalogItem,
   type CatalogRace,
   type CatalogSpell,
+  type CatalogSubclass,
 } from "@/lib/catalog-types"
 
-type Tab = "items" | "spells" | "abilities" | "races" | "classes"
-type EditorKind = "item" | "spell" | "ability" | "race" | "class"
+type Tab = "items" | "spells" | "abilities" | "races" | "classes" | "backgrounds" | "subclasses" | "features"
+type EditorKind = "item" | "spell" | "ability" | "race" | "class" | "background" | "subclass" | "feature"
 type Filter = "all" | "missing" | "recent"
 
 /** Единый черновик для всех пяти каталогов: неиспользуемые поля игнорируются. */
@@ -60,6 +69,10 @@ type Draft = {
   goldDice: number
   goldSides: number
   goldMultiplier: number
+  className: string
+  subclass: string
+  chosenLevel: number
+  feature: string
 }
 
 type Editor = { kind: EditorKind; draft: Draft }
@@ -125,6 +138,10 @@ function blankDraft(): Draft {
     goldDice: 0,
     goldSides: 4,
     goldMultiplier: 10,
+    className: "",
+    subclass: "",
+    chosenLevel: 3,
+    feature: "",
   }
 }
 
@@ -193,9 +210,49 @@ function draftFromClass(cls: CatalogClass): Draft {
   }
 }
 
+function draftFromBackground(bg: CatalogBackground): Draft {
+  return {
+    ...blankDraft(),
+    id: bg.id,
+    name: bg.name,
+    skillOptions: bg.skillOptions,
+    equipmentText: formatKit(bg.startingEquipment),
+    feature: bg.feature,
+    description: bg.description,
+  }
+}
+
+function draftFromSubclass(sub: CatalogSubclass): Draft {
+  return {
+    ...blankDraft(),
+    id: sub.id,
+    name: sub.name,
+    className: sub.className,
+    chosenLevel: sub.chosenLevel,
+    description: sub.description,
+  }
+}
+
+function draftFromFeature(feature: CatalogFeature): Draft {
+  return {
+    ...blankDraft(),
+    id: feature.id,
+    name: feature.name,
+    className: feature.className,
+    subclass: feature.subclass,
+    level: feature.level,
+    effectStat: feature.effectStat,
+    effectValue: feature.effectValue,
+    description: feature.description,
+  }
+}
+
 function editorFromRecord(kind: EditorKind, record: AnyRecord): Editor {
   if (kind === "race") return { kind, draft: draftFromRace(record as CatalogRace) }
   if (kind === "class") return { kind, draft: draftFromClass(record as CatalogClass) }
+  if (kind === "background") return { kind, draft: draftFromBackground(record as CatalogBackground) }
+  if (kind === "subclass") return { kind, draft: draftFromSubclass(record as CatalogSubclass) }
+  if (kind === "feature") return { kind, draft: draftFromFeature(record as CatalogFeature) }
   return {
     kind,
     draft:
@@ -207,13 +264,39 @@ function editorFromRecord(kind: EditorKind, record: AnyRecord): Editor {
   }
 }
 
-function newEditor(tab: Tab): Editor {
-  const kind: EditorKind =
-    tab === "items" ? "item" : tab === "abilities" ? "ability" : tab === "races" ? "race" : tab === "classes" ? "class" : "spell"
-  return { kind, draft: blankDraft() }
+function kindForTab(tab: Tab): EditorKind {
+  return tab === "items" ? "item"
+    : tab === "abilities" ? "ability"
+      : tab === "races" ? "race"
+        : tab === "classes" ? "class"
+          : tab === "backgrounds" ? "background"
+            : tab === "subclasses" ? "subclass"
+              : tab === "features" ? "feature" : "spell"
 }
 
-type AnyRecord = CatalogItem | CatalogSpell | CatalogAbility | CatalogRace | CatalogClass
+function tabForKind(kind: EditorKind): Tab {
+  return kind === "item" ? "items"
+    : kind === "ability" ? "abilities"
+      : kind === "race" ? "races"
+        : kind === "class" ? "classes"
+          : kind === "background" ? "backgrounds"
+            : kind === "subclass" ? "subclasses"
+              : kind === "feature" ? "features" : "spells"
+}
+
+function newEditor(tab: Tab): Editor {
+  return { kind: kindForTab(tab), draft: blankDraft() }
+}
+
+type AnyRecord =
+  | CatalogItem
+  | CatalogSpell
+  | CatalogAbility
+  | CatalogRace
+  | CatalogClass
+  | CatalogBackground
+  | CatalogSubclass
+  | CatalogFeature
 
 /** Фильтрация, поиск и сортировка общего списка каталога. */
 function visibleRecords(
@@ -241,6 +324,18 @@ function visibleRecords(
     if (kind === "classes") {
       const cls = record as CatalogClass
       return `${cls.name} ${cls.description} ${classBonusLabel(cls)}`.toLowerCase().includes(needle)
+    }
+    if (kind === "backgrounds") {
+      const bg = record as CatalogBackground
+      return `${bg.name} ${bg.description} ${bg.feature} ${bg.skillOptions.join(" ")}`.toLowerCase().includes(needle)
+    }
+    if (kind === "subclasses") {
+      const sub = record as CatalogSubclass
+      return `${sub.name} ${sub.className} ${sub.description}`.toLowerCase().includes(needle)
+    }
+    if (kind === "features") {
+      const f = record as CatalogFeature
+      return `${f.name} ${f.className} ${f.subclass} ${f.description} ${f.level}`.toLowerCase().includes(needle)
     }
     const spell = record as CatalogSpell
     return `${spell.name} ${spell.school} ${spell.description}`.toLowerCase().includes(needle)
@@ -274,10 +369,6 @@ function visibleRecords(
   return sorted
 }
 
-function kindForTab(tab: Tab): EditorKind {
-  return tab === "items" ? "item" : tab === "abilities" ? "ability" : tab === "races" ? "race" : tab === "classes" ? "class" : "spell"
-}
-
 function formDataForDraft(kind: EditorKind, draft: Draft): FormData {
   const formData = new FormData()
   if (draft.id) formData.set("id", draft.id)
@@ -306,6 +397,19 @@ function formDataForDraft(kind: EditorKind, draft: Draft): FormData {
       sides: draft.goldSides,
       multiplier: draft.goldMultiplier,
     }))
+  } else if (kind === "background") {
+    formData.set("skillOptions", JSON.stringify(draft.skillOptions))
+    formData.set("startingEquipment", JSON.stringify(parseKit(draft.equipmentText)))
+    formData.set("feature", draft.feature)
+  } else if (kind === "subclass") {
+    formData.set("className", draft.className)
+    formData.set("chosenLevel", String(draft.chosenLevel))
+  } else if (kind === "feature") {
+    formData.set("className", draft.className)
+    formData.set("subclass", draft.subclass)
+    formData.set("level", String(draft.level))
+    formData.set("effectStat", draft.effectStat)
+    formData.set("effectValue", String(draft.effectValue))
   } else {
     formData.set("level", String(draft.level))
     formData.set("school", draft.school)
@@ -319,6 +423,9 @@ async function saveDraft(kind: EditorKind, formData: FormData): Promise<{ id: st
   if (kind === "ability") return saveCatalogAbility(formData)
   if (kind === "race") return saveCatalogRace(formData)
   if (kind === "class") return saveCatalogClass(formData)
+  if (kind === "background") return saveCatalogBackground(formData)
+  if (kind === "subclass") return saveCatalogSubclass(formData)
+  if (kind === "feature") return saveCatalogFeature(formData)
   return saveCatalogSpell(formData)
 }
 
@@ -327,6 +434,9 @@ async function deleteByKind(kind: EditorKind, id: string) {
   if (kind === "ability") return deleteCatalogAbility(id)
   if (kind === "race") return deleteCatalogRace(id)
   if (kind === "class") return deleteCatalogClass(id)
+  if (kind === "background") return deleteCatalogBackground(id)
+  if (kind === "subclass") return deleteCatalogSubclass(id)
+  if (kind === "feature") return deleteCatalogFeature(id)
   return deleteCatalogSpell(id)
 }
 
@@ -346,6 +456,27 @@ function recordFromDraft(kind: EditorKind, draft: Draft, id: string, name: strin
       skillCount: draft.skillCount, spellcastingAbility: draft.spellcastingAbility,
       casterKind: draft.casterKind, startingEquipment: parseKit(draft.equipmentText),
       startingGold: { dice: draft.goldDice, sides: draft.goldSides, multiplier: draft.goldMultiplier },
+      description: draft.description.trim(), updatedAt: now,
+    }
+  }
+  if (kind === "background") {
+    return {
+      id, name: name.trim(), skillOptions: draft.skillOptions,
+      startingEquipment: parseKit(draft.equipmentText), feature: draft.feature.trim(),
+      description: draft.description.trim(), updatedAt: now,
+    }
+  }
+  if (kind === "subclass") {
+    return {
+      id, name: name.trim(), className: draft.className.trim(),
+      chosenLevel: draft.chosenLevel, description: draft.description.trim(), updatedAt: now,
+    }
+  }
+  if (kind === "feature") {
+    return {
+      id, name: name.trim(), className: draft.className.trim(), subclass: draft.subclass.trim(),
+      level: draft.level, effectStat: draft.effectStat,
+      effectValue: draft.effectStat ? draft.effectValue : 0,
       description: draft.description.trim(), updatedAt: now,
     }
   }
@@ -374,12 +505,18 @@ export default function CatalogAdmin({
   abilities = [],
   races = [],
   classes = [],
+  backgrounds = [],
+  subclasses = [],
+  features = [],
 }: {
   items: CatalogItem[]
   spells: CatalogSpell[]
   abilities?: CatalogAbility[]
   races?: CatalogRace[]
   classes?: CatalogClass[]
+  backgrounds?: CatalogBackground[]
+  subclasses?: CatalogSubclass[]
+  features?: CatalogFeature[]
 }) {
   const [tab, setTab] = useState<Tab>("items")
   const [query, setQuery] = useState("")
@@ -389,6 +526,9 @@ export default function CatalogAdmin({
   const [abilityList, setAbilityList] = useState<CatalogAbility[]>(abilities)
   const [raceList, setRaceList] = useState<CatalogRace[]>(races)
   const [classList, setClassList] = useState<CatalogClass[]>(classes)
+  const [backgroundList, setBackgroundList] = useState<CatalogBackground[]>(backgrounds)
+  const [subclassList, setSubclassList] = useState<CatalogSubclass[]>(subclasses)
+  const [featureList, setFeatureList] = useState<CatalogFeature[]>(features)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
@@ -399,7 +539,13 @@ export default function CatalogAdmin({
   const hasEditorRef = useRef(false)
 
   const activeList: AnyRecord[] =
-    tab === "items" ? itemList : tab === "abilities" ? abilityList : tab === "races" ? raceList : tab === "classes" ? classList : spellList
+    tab === "items" ? itemList
+      : tab === "abilities" ? abilityList
+        : tab === "races" ? raceList
+          : tab === "classes" ? classList
+            : tab === "backgrounds" ? backgroundList
+              : tab === "subclasses" ? subclassList
+                : tab === "features" ? featureList : spellList
   const visible = visibleRecords(activeList, tab, query, filter)
   const activeId = editor?.draft.id ?? null
 
@@ -464,6 +610,21 @@ export default function CatalogAdmin({
       setClassList(next)
       return next
     }
+    if (kind === "background") {
+      const next = replace(backgroundList, record) as CatalogBackground[]
+      setBackgroundList(next)
+      return next
+    }
+    if (kind === "subclass") {
+      const next = replace(subclassList, record) as CatalogSubclass[]
+      setSubclassList(next)
+      return next
+    }
+    if (kind === "feature") {
+      const next = replace(featureList, record) as CatalogFeature[]
+      setFeatureList(next)
+      return next
+    }
     const next = replace(spellList, record) as CatalogSpell[]
     setSpellList(next)
     return next
@@ -484,8 +645,7 @@ export default function CatalogAdmin({
       const nextList = applySavedRecord(kind, saved, draft)
 
       if (advance) {
-        const listTab: Tab = kind === "item" ? "items" : kind === "ability" ? "abilities"
-          : kind === "race" ? "races" : kind === "class" ? "classes" : "spells"
+        const listTab = tabForKind(kind)
         const ordered = visibleRecords(nextList, listTab, query, filter)
         const index = ordered.findIndex((record) => record.id === saved.id)
         const next = index >= 0 ? ordered[index + 1] ?? null : null
@@ -519,8 +679,10 @@ export default function CatalogAdmin({
     if (!recordId) return
     if (!window.confirm(`Удалить «${recordName}» из каталога?`)) return
 
-    const activeList: AnyRecord[] = kind === "item" ? itemList : kind === "ability" ? abilityList
-      : kind === "race" ? raceList : kind === "class" ? classList : spellList
+    const activeList: AnyRecord[] = tab === "items" ? itemList : tab === "abilities" ? abilityList
+      : tab === "races" ? raceList : tab === "classes" ? classList
+        : tab === "backgrounds" ? backgroundList : tab === "subclasses" ? subclassList
+          : tab === "features" ? featureList : spellList
     const snapshot: AnyRecord | undefined = activeList.find((record) => record.id === recordId)
 
     setSaving(true)
@@ -532,6 +694,9 @@ export default function CatalogAdmin({
         else if (kind === "ability") setAbilityList((prev) => prev.filter((a) => a.id !== recordId))
         else if (kind === "race") setRaceList((prev) => prev.filter((r) => r.id !== recordId))
         else if (kind === "class") setClassList((prev) => prev.filter((c) => c.id !== recordId))
+        else if (kind === "background") setBackgroundList((prev) => prev.filter((b) => b.id !== recordId))
+        else if (kind === "subclass") setSubclassList((prev) => prev.filter((s) => s.id !== recordId))
+        else if (kind === "feature") setFeatureList((prev) => prev.filter((f) => f.id !== recordId))
         else setSpellList((prev) => prev.filter((spell) => spell.id !== recordId))
         setEditor(null)
         showToast(
@@ -600,6 +765,15 @@ export default function CatalogAdmin({
             <button type="button" onClick={() => switchTab("abilities")} className={chipClass(tab === "abilities")}>
               Навыки · {abilityList.length}
             </button>
+            <button type="button" onClick={() => switchTab("backgrounds")} className={chipClass(tab === "backgrounds")}>
+              Предыстории · {backgroundList.length}
+            </button>
+            <button type="button" onClick={() => switchTab("subclasses")} className={chipClass(tab === "subclasses")}>
+              Подклассы · {subclassList.length}
+            </button>
+            <button type="button" onClick={() => switchTab("features")} className={chipClass(tab === "features")}>
+              Фичи · {featureList.length}
+            </button>
           </div>
 
           <div className="flex gap-2">
@@ -615,7 +789,13 @@ export default function CatalogAdmin({
                       ? "Поиск по расам…"
                       : tab === "classes"
                         ? "Поиск по классам…"
-                        : "Поиск по заклинаниям…"
+                        : tab === "backgrounds"
+                          ? "Поиск по историям персонажей…"
+                          : tab === "subclasses"
+                            ? "Поиск по подклассам…"
+                            : tab === "features"
+                              ? "Поиск по фичам…"
+                              : "Поиск по заклинаниям…"
               }
               className={`${inputClass} flex-1`}
             />
@@ -672,6 +852,9 @@ export default function CatalogAdmin({
                 const ability = record as CatalogAbility
                 const race = record as CatalogRace
                 const cls = record as CatalogClass
+                const bg = record as CatalogBackground
+                const sub = record as CatalogSubclass
+                const feature = record as CatalogFeature
                 const subtitle =
                   tab === "items"
                     ? `${item.category || DEFAULT_ITEM_CATEGORY} · ${formatWeight(item.weight)}`
@@ -681,7 +864,13 @@ export default function CatalogAdmin({
                         ? raceBonusLabel(race.abilityBonuses) || `${race.speed} фт`
                         : tab === "classes"
                           ? `${cls.hitDie} · ${cls.casterKind}`
-                          : `${spellLevelLabel(spell.level)}${spell.school ? ` · ${spell.school}` : ""}`
+                          : tab === "backgrounds"
+                            ? bg.skillOptions.map((k) => SKILL_LABELS[k] ?? k).join(", ") || "История"
+                            : tab === "subclasses"
+                              ? `${sub.className} · ур. ${sub.chosenLevel}`
+                              : tab === "features"
+                                ? `${feature.className || "Все"} · ур. ${feature.level}`
+                                : `${spellLevelLabel(spell.level)}${spell.school ? ` · ${spell.school}` : ""}`
                 return (
                   <button
                     key={record.id}
@@ -730,7 +919,10 @@ export default function CatalogAdmin({
                     : editor.kind === "ability" ? "Навык"
                       : editor.kind === "race" ? "Раса"
                         : editor.kind === "class" ? "Класс"
-                          : "Заклинание"}
+                          : editor.kind === "background" ? "Предыстория"
+                            : editor.kind === "subclass" ? "Подкласс"
+                              : editor.kind === "feature" ? "Умение по уровню"
+                                : "Заклинание"}
                 </h3>
               </div>
               <button
@@ -994,6 +1186,135 @@ export default function CatalogAdmin({
                   </label>
                 </div>
               </>
+            ) : editor.kind === "background" ? (
+              <>
+                <label className={labelClass}>
+                  Черта предыстории
+                  <input
+                    value={editor.draft.feature}
+                    onChange={(event) => patchDraft({ feature: event.target.value })}
+                    maxLength={200}
+                    className={`${inputClass} mt-1`}
+                  />
+                </label>
+                <div>
+                  <p className={labelClass}>Навыки предыстории</p>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                    {SKILL_KEYS.map((key) => (
+                      <label key={key} className="flex items-center gap-1.5 text-xs text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={editor.draft.skillOptions.includes(key)}
+                          onChange={(event) =>
+                            patchDraft({
+                              skillOptions: event.target.checked
+                                ? [...editor.draft.skillOptions, key]
+                                : editor.draft.skillOptions.filter((k) => k !== key),
+                            })
+                          }
+                          className="accent-amber-500"
+                        />
+                        {SKILL_LABELS[key] ?? key}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <label className={labelClass}>
+                  Стартовое снаряжение (по строке: «Название» или «Название: 2»)
+                  <textarea
+                    value={editor.draft.equipmentText}
+                    onChange={(event) => patchDraft({ equipmentText: event.target.value })}
+                    rows={4}
+                    className={`${inputClass} mt-1 resize-y font-mono text-xs`}
+                  />
+                </label>
+              </>
+            ) : editor.kind === "subclass" ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className={labelClass}>
+                  Класс
+                  <input
+                    value={editor.draft.className}
+                    onChange={(event) => patchDraft({ className: event.target.value })}
+                    list="catalog-classes"
+                    maxLength={120}
+                    className={`${inputClass} mt-1`}
+                  />
+                </label>
+                <label className={labelClass}>
+                  Выбирается на уровне
+                  <NumberField
+                    value={editor.draft.chosenLevel}
+                    onValueChange={(chosenLevel) => patchDraft({ chosenLevel })}
+                    min={1}
+                    max={20}
+                    className={`${inputClass} mt-1`}
+                  />
+                </label>
+              </div>
+            ) : editor.kind === "feature" ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <label className={labelClass}>
+                    Класс (пусто — для всех)
+                    <input
+                      value={editor.draft.className}
+                      onChange={(event) => patchDraft({ className: event.target.value })}
+                      list="catalog-classes"
+                      maxLength={120}
+                      className={`${inputClass} mt-1`}
+                    />
+                  </label>
+                  <label className={labelClass}>
+                    Подкласс (пусто — классовое)
+                    <input
+                      value={editor.draft.subclass}
+                      onChange={(event) => patchDraft({ subclass: event.target.value })}
+                      list="catalog-subclasses"
+                      maxLength={120}
+                      className={`${inputClass} mt-1`}
+                    />
+                  </label>
+                  <label className={labelClass}>
+                    Уровень
+                    <NumberField
+                      value={editor.draft.level}
+                      onValueChange={(level) => patchDraft({ level })}
+                      min={1}
+                      max={20}
+                      className={`${inputClass} mt-1`}
+                    />
+                  </label>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className={labelClass}>
+                    Влияние на характеристику
+                    <select
+                      value={editor.draft.effectStat}
+                      onChange={(event) => patchDraft({ effectStat: event.target.value })}
+                      className={`${inputClass} mt-1`}
+                    >
+                      {ABILITY_EFFECT_STATS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={labelClass}>
+                    Значение эффекта
+                    <NumberField
+                      value={editor.draft.effectValue}
+                      onValueChange={(effectValue) => patchDraft({ effectValue })}
+                      allowNegative
+                      min={-999}
+                      max={999}
+                      disabled={!editor.draft.effectStat}
+                      className={`${inputClass} mt-1`}
+                    />
+                  </label>
+                </div>
+              </>
             ) : (
               <>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -1113,7 +1434,10 @@ export default function CatalogAdmin({
                 : tab === "races" ? "Новая раса"
                   : tab === "classes" ? "Новый класс"
                     : tab === "abilities" ? "Новый навык"
-                      : "Новое заклинание"}
+                      : tab === "backgrounds" ? "Новая история"
+                        : tab === "subclasses" ? "Новый подкласс"
+                          : tab === "features" ? "Новое умение"
+                            : "Новое заклинание"}
             </button>
           </div>
         )}
@@ -1127,6 +1451,16 @@ export default function CatalogAdmin({
       <datalist id="catalog-schools">
         {SPELL_SCHOOLS.map((school) => (
           <option key={school} value={school} />
+        ))}
+      </datalist>
+      <datalist id="catalog-classes">
+        {classList.map((cls) => (
+          <option key={cls.id} value={cls.name} />
+        ))}
+      </datalist>
+      <datalist id="catalog-subclasses">
+        {subclassList.map((sub) => (
+          <option key={sub.id} value={sub.name} />
         ))}
       </datalist>
 
