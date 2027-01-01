@@ -46,6 +46,7 @@ const clubHeaderConfig: Record<ClubIdMain, { division: string; links: { label: s
     links: [
       { label: "The dead Band", href: "/dead-band" },
       { label: "Night city", href: "/shards" },
+      { label: "Карта кампании", href: "/map" },
       { label: "АиСД · экзамен", href: "/exam/" },
     ],
   },

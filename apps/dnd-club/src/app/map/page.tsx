@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { ArrowLeft, ScrollText } from "lucide-react"
 import CampaignMap from "@/components/campaign-map"
+import { KOROVAN_MAP_KEY } from "@/lib/campaign-map"
 import { getCampaignMapEvents, getCampaignMapImages } from "@/lib/campaign-map-events"
 import { prisma } from "@/lib/prisma"
 
@@ -18,6 +19,7 @@ export default async function CampaignMapPage() {
   let events: Awaited<ReturnType<typeof getCampaignMapEvents>> = []
   let mapImages: Awaited<ReturnType<typeof getCampaignMapImages>> = []
   let campaignSlug = ""
+  let otherCampaigns: { slug: string; name: string }[] = []
 
   try {
     const campaign = await prisma.campaign.findFirst({
@@ -37,6 +39,18 @@ export default async function CampaignMapPage() {
         getCampaignMapImages(campaign.id),
       ])
     }
+    otherCampaigns = await prisma.campaign.findMany({
+      where: {
+        kind: "campaign",
+        NOT: [
+          { name: { contains: "корован", mode: "insensitive" } },
+          { slug: { contains: "korovan", mode: "insensitive" } },
+        ],
+      },
+      orderBy: { name: "asc" },
+      select: { slug: true, name: true },
+      take: 20,
+    })
   } catch {
     // Без БД карта всё равно открывается со стартовым набором фишек.
   }
@@ -61,12 +75,25 @@ export default async function CampaignMapPage() {
         </div>
 
         <CampaignMap
-          storageKey={campaignSlug || "progavshiy-korovan"}
+          storageKey={KOROVAN_MAP_KEY}
           title="Пропавший корован"
           subtitle="Карта кампании D&D 5e"
           events={events}
           mapImages={mapImages}
         />
+
+        {otherCampaigns.length > 0 && (
+          <div className="mt-6 rounded-xl border border-amber-900/40 bg-slate-900/60 px-4 py-3 text-sm text-slate-300">
+            <span className="mr-2 font-semibold text-amber-300">Карты других кампаний:</span>
+            <span className="flex flex-wrap gap-x-4 gap-y-1">
+              {otherCampaigns.map((item) => (
+                <Link key={item.slug} href={`/${item.slug}/map`} className="text-amber-200/80 underline hover:text-amber-100">
+                  🗺 {item.name}
+                </Link>
+              ))}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   )

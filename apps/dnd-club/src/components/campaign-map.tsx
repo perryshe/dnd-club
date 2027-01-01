@@ -132,15 +132,19 @@ export default function CampaignMap({
     return () => el.removeEventListener("wheel", onWheel)
   }, [zoomAround])
 
-  // Загрузка сохранённых фишек из localStorage.
+  // Загрузка сохранённых фишек из localStorage (при смене кампании).
   useEffect(() => {
+    setPins(starterPins)
+    setImageUrl(defaultImageUrl)
     const saved = loadMapState(storageKey)
     if (saved) {
       if (saved.pins.length > 0) setPins(saved.pins)
       if (saved.imageUrl) setImageUrl(saved.imageUrl)
     }
     setLoaded(true)
-  }, [storageKey, starterPins])
+    // starterPins и defaultImageUrl задаются один раз при монтировании/смене storageKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey])
 
   // Автосохранение после загрузки (не перетираем localStorage стартовым набором).
   useEffect(() => {
@@ -564,6 +568,14 @@ export default function CampaignMap({
                     vectorEffect="non-scaling-stroke"
                   />
                 </svg>
+              )}
+
+              {pins.length === 0 && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center">
+                  <div className="rounded-xl border border-[var(--cm-border)] bg-black/70 px-5 py-4 text-sm text-amber-100/80">
+                    На этой карте пока нет фишек. Нажмите «➕ Добавить фишку» и отметьте первое место.
+                  </div>
+                </div>
               )}
 
               {visiblePins.map((pin) => {

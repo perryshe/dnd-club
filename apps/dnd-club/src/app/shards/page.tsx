@@ -228,6 +228,29 @@ export default async function ShardsPage() {
         {/* === RULES / MAPS / GALLERY — одной строкой === */}
         {mediaItems.length > 0 && <MediaSections items={mediaItems} accent="cyan" />}
 
+        {/* === INTERACTIVE MAP === */}
+        {visible("map") && (
+        <section id="map">
+          <Link
+            href="/shards/map"
+            className="group relative block overflow-hidden rounded-2xl border-2 border-cyan-800/50 bg-gradient-to-br from-[#122b33] via-slate-900 to-slate-950 p-6 font-mono transition hover:border-cyan-400/80 hover:shadow-xl hover:shadow-cyan-900/20"
+          >
+            <div className="pointer-events-none absolute -right-4 -top-6 select-none text-8xl opacity-10">[MAP]</div>
+            <div className="relative flex items-start gap-4">
+              <div className="rounded-xl border border-cyan-700/40 bg-cyan-900/40 p-3 text-2xl text-cyan-300">[#]</div>
+              <div className="min-w-0">
+                <p className="text-xs tracking-widest uppercase text-cyan-500/80">// Interactive Map //</p>
+                <h2 className="text-xl font-black text-cyan-100">Интерактивная карта кампании</h2>
+                <p className="mt-1 text-sm text-slate-400">
+                  Фишки-заметки, маршрут партии, поиск и ссылки на проведённые мероприятия. Зум и панорамирование работают и на телефоне.
+                </p>
+              </div>
+              <span className="ml-auto self-center text-cyan-400 group-hover:translate-x-1 transition">→</span>
+            </div>
+          </Link>
+        </section>
+        )}
+
         {/* === GUIDE (перед летописью) === */}
         <Link
           href="/guide"

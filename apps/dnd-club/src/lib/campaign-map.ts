@@ -98,6 +98,22 @@ export const PIN_STATUS_MAP: Record<MapPinStatus, string> = Object.fromEntries(
 /** Стартовая карта-пергамент (можно заменить своим PNG/JPG/SVG). */
 export const DEFAULT_MAP_IMAGE = "/images/campaign-map-parchment.svg"
 
+/** Канонический ключ кампании «Пропавший корован»: общий для /map и /<slug>/map. */
+export const KOROVAN_MAP_KEY = "progavshiy-korovan"
+
+/** Пустой стартовый набор для кампаний без предзаполненных фишек. */
+export const EMPTY_STARTER_PINS: MapPin[] = []
+
+/**
+ * Ключ хранилища фишек для кампании.
+ * «Пропавший корован» всегда использует один и тот же ключ независимо от slug в БД,
+ * чтобы фишки с /map и с /<slug>/map были одними и теми же.
+ */
+export function campaignMapStorageKey(slug: string, name?: string): string {
+  if (/корован/i.test(name ?? "") || /korovan/i.test(slug)) return KOROVAN_MAP_KEY
+  return slug || KOROVAN_MAP_KEY
+}
+
 /** Ключ в localStorage: у каждой кампании свой набор фишек. */
 export function mapStorageKey(storageKey: string): string {
   return `dnd-club:campaign-map:v1:${storageKey}`
